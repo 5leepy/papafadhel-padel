@@ -10,6 +10,7 @@ import {
   KeyRound,
   Plus,
   RefreshCw,
+  Trash2,
   Trophy,
   Users,
   X,
@@ -18,6 +19,7 @@ import {
 import { computeAllTimeStandings } from "@/lib/standings";
 import { rpcCreateSession } from "@/lib/supabase";
 import { saveSessionPin } from "@/lib/pin-storage";
+import { DeleteSessionModal } from "./DeleteSessionModal";
 import { ModalDialog } from "./ModalDialog";
 import type { Match, Player, Session, SessionPlayer } from "@/lib/types";
 
@@ -47,6 +49,7 @@ export function HomeClient({
 }: HomeClientProps) {
   const router = useRouter();
   const [createOpen, setCreateOpen] = useState(false);
+  const [sessionToDelete, setSessionToDelete] = useState<Session | null>(null);
 
   // Create session form state
   const [title, setTitle] = useState(generateDefaultTitle);
@@ -245,12 +248,11 @@ export function HomeClient({
         ) : (
           <div className="space-y-3">
             {activeSessions.map((s) => (
-              <Link
+              <div
                 key={s.id}
-                href={`/s/${s.code}`}
-                className="group flex items-center justify-between gap-4 rounded-2xl border border-[#D4FF00]/35 bg-gradient-to-r from-[#131E32] to-[#192842] p-4 shadow-lg transition hover:border-[#D4FF00]/70 active:scale-[0.99]"
+                className="group flex items-center justify-between gap-2 rounded-2xl border border-[#D4FF00]/35 bg-gradient-to-r from-[#131E32] to-[#192842] p-4 shadow-lg transition hover:border-[#D4FF00]/70"
               >
-                <div className="min-w-0">
+                <Link href={`/s/${s.code}`} className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <span className="rounded-md bg-[#D4FF00]/15 px-2 py-0.5 font-mono text-[11px] font-bold text-[#D4FF00]">
                       LIVE • {s.target_points} PTS
@@ -270,11 +272,26 @@ export function HomeClient({
                     <span>•</span>
                     <span>{matchCountBySession.get(s.id) ?? 0} ronde selesai</span>
                   </div>
+                </Link>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSessionToDelete(s)}
+                    aria-label={`Hapus sesi ${s.title}`}
+                    title="Hapus sesi (Admin)"
+                    className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#253654] bg-[#0B1220]/70 text-[#64748B] transition hover:border-rose-500/40 hover:text-rose-400"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                  <Link
+                    href={`/s/${s.code}`}
+                    aria-label={`Masuk sesi ${s.title}`}
+                    className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#D4FF00] text-[#0B1220] transition group-hover:translate-x-0.5"
+                  >
+                    <ArrowRight className="h-5 w-5" />
+                  </Link>
                 </div>
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#D4FF00] text-[#0B1220] transition group-hover:translate-x-0.5">
-                  <ArrowRight className="h-5 w-5" />
-                </div>
-              </Link>
+              </div>
             ))}
           </div>
         )}
@@ -359,12 +376,11 @@ export function HomeClient({
           </h2>
           <div className="space-y-2.5">
             {completedSessions.slice(0, 10).map((s) => (
-              <Link
+              <div
                 key={s.id}
-                href={`/s/${s.code}`}
-                className="flex items-center justify-between gap-3 rounded-xl border border-[#253654] bg-[#131E32] px-4 py-3 transition hover:border-[#38BDF8]/40"
+                className="flex items-center justify-between gap-2 rounded-xl border border-[#253654] bg-[#131E32] px-4 py-3 transition hover:border-[#38BDF8]/40"
               >
-                <div className="min-w-0">
+                <Link href={`/s/${s.code}`} className="min-w-0 flex-1">
                   <p className="truncate text-sm font-bold text-white">
                     {s.title}
                   </p>
@@ -377,9 +393,26 @@ export function HomeClient({
                     • {playerCountBySession.get(s.id) ?? 0} pemain •{" "}
                     {matchCountBySession.get(s.id) ?? 0} ronde
                   </p>
+                </Link>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setSessionToDelete(s)}
+                    aria-label={`Hapus sesi ${s.title}`}
+                    title="Hapus sesi (Admin)"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-[#64748B] transition hover:bg-rose-500/15 hover:text-rose-400"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                  <Link
+                    href={`/s/${s.code}`}
+                    aria-label={`Buka sesi ${s.title}`}
+                    className="flex h-8 w-8 items-center justify-center text-[#64748B] hover:text-white"
+                  >
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
                 </div>
-                <ArrowRight className="h-4 w-4 shrink-0 text-[#64748B]" />
-              </Link>
+              </div>
             ))}
           </div>
         </section>
@@ -566,6 +599,19 @@ export function HomeClient({
           </button>
         </form>
       </ModalDialog>
+
+      {/* Delete Session Modal (Master PIN Admin) */}
+      {sessionToDelete && (
+        <DeleteSessionModal
+          open={Boolean(sessionToDelete)}
+          onClose={() => setSessionToDelete(null)}
+          sessionId={sessionToDelete.id}
+          sessionTitle={sessionToDelete.title}
+          onDeleted={() => {
+            router.refresh();
+          }}
+        />
+      )}
     </div>
   );
 }

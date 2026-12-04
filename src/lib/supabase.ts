@@ -35,6 +35,8 @@ export function getSupabaseClient(): SupabaseClient {
 
 export function mapRpcError(message?: string): string {
   if (!message) return "Terjadi kesalahan. Coba lagi.";
+  if (message.includes("INVALID_ADMIN_PIN")) return "Master PIN Admin salah.";
+  if (message.includes("ADMIN_PIN_LENGTH_INVALID")) return "Master PIN baru harus 4–12 karakter.";
   if (message.includes("INVALID_PIN")) return "PIN salah. Cek lagi PIN 4 digit sesi ini.";
   if (message.includes("PIN_LENGTH_INVALID")) return "PIN harus 4–8 karakter.";
   if (message.includes("TITLE_REQUIRED")) return "Nama sesi tidak boleh kosong.";
@@ -283,6 +285,32 @@ export async function rpcSetSessionStatus(
     p_session_id: sessionId,
     p_pin: pin,
     p_status: status,
+  });
+
+  if (error) throw new Error(mapRpcError(error.message));
+}
+
+export async function rpcDeleteSession(
+  sessionId: string,
+  adminPin: string
+): Promise<void> {
+  const supabase = getSupabaseClient();
+  const { error } = await supabase.rpc("delete_session", {
+    p_session_id: sessionId,
+    p_admin_pin: adminPin,
+  });
+
+  if (error) throw new Error(mapRpcError(error.message));
+}
+
+export async function rpcUpdateAdminPin(
+  currentPin: string,
+  newPin: string
+): Promise<void> {
+  const supabase = getSupabaseClient();
+  const { error } = await supabase.rpc("update_admin_pin", {
+    p_current_pin: currentPin,
+    p_new_pin: newPin,
   });
 
   if (error) throw new Error(mapRpcError(error.message));

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   ArrowLeftRight,
@@ -50,6 +51,7 @@ import {
   getSavedSessionPin,
   saveSessionPin,
 } from "@/lib/pin-storage";
+import { DeleteSessionModal } from "./DeleteSessionModal";
 import { FullScreenScoreboard } from "./FullScreenScoreboard";
 import { ModalDialog } from "./ModalDialog";
 import { QuickScoreModal } from "./QuickScoreModal";
@@ -76,6 +78,7 @@ export function SessionRoomClient({
   initialSessionPlayers,
   initialMatches,
 }: SessionRoomClientProps) {
+  const router = useRouter();
   const [session, setSession] = useState<Session>(initialSession);
   const [allPlayers, setAllPlayers] = useState<Player[]>(initialAllPlayers);
   const [sessionPlayers, setSessionPlayers] = useState<SessionPlayer[]>(
@@ -97,6 +100,7 @@ export function SessionRoomClient({
   );
   const [swapModalOpen, setSwapModalOpen] = useState(false);
   const [endSessionModalOpen, setEndSessionModalOpen] = useState(false);
+  const [deleteSessionModalOpen, setDeleteSessionModalOpen] = useState(false);
 
   const [sortBy, setSortBy] = useState<"avg" | "total">("avg");
   const [newPlayerName, setNewPlayerName] = useState("");
@@ -1112,12 +1116,21 @@ export function SessionRoomClient({
                     if (!requirePin()) return;
                     setEndSessionModalOpen(true);
                   }}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl border border-[#253654] bg-[#131E32] py-3 text-xs font-bold text-[#94A3B8] transition hover:border-rose-500/40 hover:text-rose-300"
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl border border-[#253654] bg-[#131E32] py-3 text-xs font-bold text-[#94A3B8] transition hover:border-amber-400/40 hover:text-amber-300"
                 >
                   <Flag className="h-4 w-4" />
                   Akhiri Sesi & Simpan ke Hall of Fame
                 </button>
               )}
+
+              <button
+                type="button"
+                onClick={() => setDeleteSessionModalOpen(true)}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl border border-rose-500/25 bg-rose-500/5 py-3 text-xs font-bold text-rose-300/80 transition hover:border-rose-500/50 hover:bg-rose-500/15 hover:text-rose-200"
+              >
+                <Trash2 className="h-4 w-4" />
+                Hapus Sesi (Master PIN Admin)
+              </button>
             </div>
           </div>
         )}
@@ -1561,6 +1574,18 @@ export function SessionRoomClient({
           </div>
         </div>
       </ModalDialog>
+
+      {/* Delete Session Confirmation Modal (Master PIN Admin) */}
+      <DeleteSessionModal
+        open={deleteSessionModalOpen}
+        onClose={() => setDeleteSessionModalOpen(false)}
+        sessionId={session.id}
+        sessionTitle={session.title}
+        onDeleted={() => {
+          router.push("/");
+          router.refresh();
+        }}
+      />
     </div>
   );
 }
