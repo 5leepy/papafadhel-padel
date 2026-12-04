@@ -1,0 +1,289 @@
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type {
+  Match,
+  MatchStatus,
+  Player,
+  PlayerSessionStatus,
+  Session,
+  SessionMode,
+  SessionPlayer,
+  SessionStatus,
+} from "./types";
+
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+const supabasePublishableKey =
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
+
+let browserClient: SupabaseClient | null = null;
+
+export function getSupabaseClient(): SupabaseClient {
+  if (typeof window === "undefined") {
+    return createClient(supabaseUrl, supabasePublishableKey, {
+      auth: { persistSession: false },
+    });
+  }
+  if (!browserClient) {
+    browserClient = createClient(supabaseUrl, supabasePublishableKey, {
+      auth: { persistSession: false },
+      realtime: {
+        params: { eventsPerSecond: 10 },
+      },
+    });
+  }
+  return browserClient;
+}
+
+export function mapRpcError(message?: string): string {
+  if (!message) return "Terjadi kesalahan. Coba lagi.";
+  if (message.includes("INVALID_PIN")) return "PIN salah. Cek lagi PIN 4 digit sesi ini.";
+  if (message.includes("PIN_LENGTH_INVALID")) return "PIN harus 4–8 karakter.";
+  if (message.includes("TITLE_REQUIRED")) return "Nama sesi tidak boleh kosong.";
+  if (message.includes("PLAYER_NAME_EMPTY")) return "Nama pemain tidak boleh kosong.";
+  if (message.includes("INVALID_SCORE")) return "Skor tidak valid untuk batas 21 poin.";
+  if (message.includes("SESSION_NOT_FOUND")) return "Sesi tidak ditemukan.";
+  if (message.includes("MATCH_NOT_FOUND")) return "Match tidak ditemukan.";
+  return message;
+}
+
+export async function fetchHomeData(): Promise<{
+  sessions: Session[];
+  players: Player[];
+  sessionPlayers: SessionPlayer[];
+  matches: Match[];
+}> {
+  const supabase = getSupabaseClient();
+  const [sessionsRes, playersRes, spRes, matchesRes] = await Promise.all([
+    supabase
+      .from("sessions")
+      .select("*")
+      .order("played_at", { ascending: false })
+      .limit(50),
+    supabase.from("players").select("*").order("name", { ascending: true }),
+    supabase.from("session_players").select("*"),
+    supabase.from("matches").select("*").order("round_number", { ascending: true }),
+  ]);
+
+  if (sessionsRes.error) throw new Error(sessionsRes.error.message);
+  if (playersRes.error) throw new Error(playersRes.error.message);
+  if (spRes.error) throw new Error(spRes.error.message);
+  if (matchesRes.error) throw new Error(matchesRes.error.message);
+
+  return {
+    sessions: (sessionsRes.data ?? []) as Session[],
+    players: (playersRes.data ?? []) as Player[],
+    sessionPlayers: (spRes.data ?? []) as SessionPlayer[],
+    matches: (matchesRes.data ?? []) as Match[],
+  };
+}
+
+export async function fetchSessionBundleByCode(code: string): Promise<{
+  session: Session | null;
+  allPlayers: Player[];
+  sessionPlayers: SessionPlayer[];
+  matches: Match[];
+}> {
+  const supabase = getSupabaseClient();
+
+  const { data: sessionData, error: sessionErr } = await supabase
+    .from("sessions")
+    .select("*")
+    .eq("code", code)
+    .maybeSingle();
+
+  if (sessionErr) throw new Error(sessionErr.message);
+  if (!sessionData) {
+    return { session: null, allPlayers: [], sessionPlayers: [], matches: [] };
+  }
+
+  const session = sessionData as Session;
+
+  const [playersRes, spRes, matchesRes] = await Promise.all([
+    supabase.from("players").select("*").order("name", { ascending: true }),
+    supabase
+      .from("session_players")
+      .select("*")
+      .eq("session_id", session.id)
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("matches")
+      .select("*")
+      .eq("session_id", session.id)
+      .order("round_number", { ascending: true }),
+  ]);
+
+  if (playersRes.error) throw new Error(playersRes.error.message);
+  if (spRes.error) throw new Error(spRes.error.message);
+  if (matchesRes.error) throw new Error(matchesRes.error.message);
+
+  const allPlayers = (playersRes.data ?? []) as Player[];
+  const playersMap = new Map(allPlayers.map((p) => [p.id, p]));
+  const sessionPlayers = ((spRes.data ?? []) as SessionPlayer[]).map((sp) => ({
+    ...sp,
+    player: playersMap.get(sp.player_id),
+  }));
+
+  return {
+    session,
+    allPlayers,
+    sessionPlayers,
+    matches: (matchesRes.data ?? []) as Match[],
+  };
+}
+
+export async function rpcCreateSession(params: {
+  title: string;
+  pin: string;
+  playerNames: string[];
+  mode?: SessionMode;
+  targetPoints?: number;
+  courtsCount?: number;
+}): Promise<{ id: string; code: string }> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.rpc("create_session", {
+    p_title: params.title,
+    p_pin: params.pin,
+    p_player_names: params.playerNames,
+    p_mode: params.mode ?? "americano",
+    p_target_points: params.targetPoints ?? 21,
+    p_courts_count: params.courtsCount ?? 1,
+  });
+
+  if (error) throw new Error(mapRpcError(error.message));
+  return data as { id: string; code: string };
+}
+
+export async function rpcVerifySessionPin(
+  sessionId: string,
+  pin: string
+): Promise<boolean> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.rpc("verify_session_pin", {
+    p_session_id: sessionId,
+    p_pin: pin,
+  });
+
+  if (error) throw new Error(mapRpcError(error.message));
+  return Boolean(data);
+}
+
+export async function rpcAddSessionPlayer(params: {
+  sessionId: string;
+  pin: string;
+  name: string;
+  joinedAtRound: number;
+}): Promise<{ session_player_id: string; player_id: string }> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.rpc("add_session_player", {
+    p_session_id: params.sessionId,
+    p_pin: params.pin,
+    p_name: params.name,
+    p_joined_at_round: params.joinedAtRound,
+  });
+
+  if (error) throw new Error(mapRpcError(error.message));
+  return data as { session_player_id: string; player_id: string };
+}
+
+export async function rpcSetSessionPlayerStatus(params: {
+  sessionId: string;
+  pin: string;
+  playerId: string;
+  status: PlayerSessionStatus;
+}): Promise<void> {
+  const supabase = getSupabaseClient();
+  const { error } = await supabase.rpc("set_session_player_status", {
+    p_session_id: params.sessionId,
+    p_pin: params.pin,
+    p_player_id: params.playerId,
+    p_status: params.status,
+  });
+
+  if (error) throw new Error(mapRpcError(error.message));
+}
+
+export async function rpcCreateMatch(params: {
+  sessionId: string;
+  pin: string;
+  roundNumber: number;
+  courtNumber?: number;
+  teamA: [string, string];
+  teamB: [string, string];
+}): Promise<string> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.rpc("create_match", {
+    p_session_id: params.sessionId,
+    p_pin: params.pin,
+    p_round_number: params.roundNumber,
+    p_court_number: params.courtNumber ?? 1,
+    p_team_a_p1: params.teamA[0],
+    p_team_a_p2: params.teamA[1],
+    p_team_b_p1: params.teamB[0],
+    p_team_b_p2: params.teamB[1],
+  });
+
+  if (error) throw new Error(mapRpcError(error.message));
+  return data as string;
+}
+
+export async function rpcUpdateMatchScore(params: {
+  matchId: string;
+  pin: string;
+  scoreA: number;
+  scoreB: number;
+  status?: MatchStatus;
+}): Promise<void> {
+  const supabase = getSupabaseClient();
+  const { error } = await supabase.rpc("update_match_score", {
+    p_match_id: params.matchId,
+    p_pin: params.pin,
+    p_score_a: params.scoreA,
+    p_score_b: params.scoreB,
+    p_status: params.status ?? null,
+  });
+
+  if (error) throw new Error(mapRpcError(error.message));
+}
+
+export async function rpcUpdateMatchLineup(params: {
+  matchId: string;
+  pin: string;
+  teamA: [string, string];
+  teamB: [string, string];
+}): Promise<void> {
+  const supabase = getSupabaseClient();
+  const { error } = await supabase.rpc("update_match_lineup", {
+    p_match_id: params.matchId,
+    p_pin: params.pin,
+    p_team_a_p1: params.teamA[0],
+    p_team_a_p2: params.teamA[1],
+    p_team_b_p1: params.teamB[0],
+    p_team_b_p2: params.teamB[1],
+  });
+
+  if (error) throw new Error(mapRpcError(error.message));
+}
+
+export async function rpcDeleteMatch(matchId: string, pin: string): Promise<void> {
+  const supabase = getSupabaseClient();
+  const { error } = await supabase.rpc("delete_match", {
+    p_match_id: matchId,
+    p_pin: pin,
+  });
+
+  if (error) throw new Error(mapRpcError(error.message));
+}
+
+export async function rpcSetSessionStatus(
+  sessionId: string,
+  pin: string,
+  status: SessionStatus
+): Promise<void> {
+  const supabase = getSupabaseClient();
+  const { error } = await supabase.rpc("set_session_status", {
+    p_session_id: sessionId,
+    p_pin: pin,
+    p_status: status,
+  });
+
+  if (error) throw new Error(mapRpcError(error.message));
+}
