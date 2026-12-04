@@ -67,24 +67,24 @@ export function ModalDialog({
         }
         pressedOutsideRef.current = false;
       }}
-      className={`m-auto w-[calc(100%-2rem)] ${maxWidthClass} rounded-2xl border border-[#253654] bg-[#131E32] p-0 text-[#F1F5F9] shadow-2xl open:flex open:flex-col max-h-[88dvh]`}
+      className={`m-auto w-[calc(100%-2rem)] ${maxWidthClass} rounded-2xl border border-white/10 bg-[#0F1624] p-0 text-[#F8FAFC] shadow-2xl open:flex open:flex-col max-h-[88dvh]`}
     >
-      <div className="flex items-start justify-between gap-3 border-b border-[#253654] px-5 py-4">
+      <div className="flex items-start justify-between gap-3 border-b border-white/[0.08] px-5 py-4">
         <div>
-          <h1 id={titleId} className="text-lg font-bold tracking-tight text-white">
+          <h1 id={titleId} className="text-base font-extrabold tracking-tight text-white">
             {title}
           </h1>
           {subtitle && (
-            <p className="mt-0.5 text-xs text-[#94A3B8]">{subtitle}</p>
+            <p className="mt-0.5 text-xs text-[#8B9BB4]">{subtitle}</p>
           )}
         </div>
         <button
           type="button"
           onClick={() => dialogRef.current?.close()}
           aria-label="Tutup dialog"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#1A2842] text-[#94A3B8] transition hover:bg-[#253654] hover:text-white"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-[#8B9BB4] transition hover:bg-white/15 hover:text-white"
         >
-          <X className="h-5 w-5" />
+          <X className="h-4 w-4" />
         </button>
       </div>
       <div className="overflow-y-auto px-5 py-4">{children}</div>

@@ -1,12 +1,12 @@
 @import "tailwindcss";
 
 :root {
-  --bg-court: #0b1220;
-  --bg-surface: #131e32;
-  --bg-surface-2: #1a2842;
-  --border-subtle: #253654;
-  --text-primary: #f1f5f9;
-  --text-muted: #94a3b8;
+  --bg-court: #070b14;
+  --bg-surface: #0f1624;
+  --bg-surface-2: #162033;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --text-primary: #f8fafc;
+  --text-muted: #8b9bb4;
   --accent-lime: #d4ff00;
   --team-a: #38bdf8;
   --team-b: #fb7185;
@@ -27,14 +27,23 @@ body {
   overscroll-behavior-y: none;
 }
 
+/* Subtle architectural padel court grid backdrop */
+.court-backdrop {
+  background-image:
+    radial-gradient(circle at 50% -20%, rgba(212, 255, 0, 0.08), transparent 52%),
+    linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+  background-size: 100% 100%, 48px 48px, 48px 48px;
+}
+
 /* Native <dialog> modal scroll-containment per modern-web-guidance */
 dialog:modal {
   overscroll-behavior: contain;
 }
 
 dialog::backdrop {
-  background: rgba(5, 10, 20, 0.78);
-  backdrop-filter: blur(6px);
+  background: rgba(3, 6, 12, 0.82);
+  backdrop-filter: blur(8px);
   overflow: hidden;
   overscroll-behavior: contain;
 }
@@ -43,7 +52,6 @@ dialog::backdrop {
   font-variant-numeric: tabular-nums;
 }
 
-/* Safe area helpers for mobile PWA */
 .pb-safe {
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }
