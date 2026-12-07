@@ -37,6 +37,7 @@ import {
 } from "@/lib/americano";
 import { computeSessionStandings } from "@/lib/standings";
 import { formatPlayerName } from "@/lib/format";
+import { getServeState, type TeamSide } from "@/lib/serve";
 import { formatWhatsAppRecap } from "@/lib/whatsapp";
 import {
   fetchSessionBundleByCode,
@@ -118,6 +119,8 @@ export function SessionRoomClient({
   const [deleteSessionModalOpen, setDeleteSessionModalOpen] = useState(false);
 
   const [sortBy, setSortBy] = useState<"avg" | "total">("avg");
+  const [firstServer, setFirstServer] = useState<TeamSide>("A");
+  const [swappedSides, setSwappedSides] = useState(false);
   const [newPlayerName, setNewPlayerName] = useState("");
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -716,110 +719,175 @@ export function SessionRoomClient({
                     </span>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setFullScreenOpen(true)}
-                    className="flex items-center gap-1.5 rounded-full bg-[#D4FF00] px-4 py-2 text-xs font-black uppercase tracking-wider text-[#070B14] transition hover:brightness-105 active:scale-95"
-                  >
-                    <Maximize2 className="h-3.5 w-3.5" />
-                    Full Screen
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setSwappedSides((prev) => !prev)}
+                      title="Tukar sisi kiri/kanan di layar HP ini"
+                      className={`flex h-9 w-9 items-center justify-center rounded-full border transition ${
+                        swappedSides
+                          ? "border-[#D4FF00]/40 bg-[#D4FF00]/15 text-[#D4FF00]"
+                          : "border-white/10 bg-[#0F1624] text-[#8B9BB4] hover:text-white"
+                      }`}
+                    >
+                      <ArrowLeftRight className="h-3.5 w-3.5" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setFullScreenOpen(true)}
+                      className="flex items-center gap-1.5 rounded-full bg-[#D4FF00] px-4 py-2 text-xs font-black uppercase tracking-wider text-[#070B14] transition hover:brightness-105 active:scale-95"
+                    >
+                      <Maximize2 className="h-3.5 w-3.5" />
+                      Full Screen
+                    </button>
+                  </div>
                 </div>
 
                 {/* Courtside Split Scoreboard Card */}
-                <div
-                  className="relative grid grid-cols-2 overflow-hidden rounded-3xl border border-white/10 bg-[#0F1624] select-none"
-                  style={{ touchAction: "pan-x" }}
-                >
-                  {/* Center Net Divider */}
-                  <div className="pointer-events-none absolute inset-y-4 left-1/2 z-10 w-px -translate-x-1/2 bg-gradient-to-b from-transparent via-white/20 to-transparent" />
+                {(() => {
+                  const serve = getServeState(
+                    activeMatch.score_a,
+                    activeMatch.score_b,
+                    session.target_points,
+                    firstServer
+                  );
+                  const sides: TeamSide[] = swappedSides
+                    ? ["B", "A"]
+                    : ["A", "B"];
 
-                  {/* Team A */}
-                  <div
-                    onPointerDown={(e) => onInlinePointerDown("A", e)}
-                    onPointerUp={(e) => onInlinePointerUp("A", e)}
-                    className="relative flex cursor-pointer flex-col items-center justify-between bg-gradient-to-b from-[#38BDF8]/[0.12] to-transparent px-3 pb-4 pt-5 text-center transition active:bg-[#38BDF8]/20"
-                  >
-                    <div className="w-full">
-                      <span className="font-mono text-[10px] font-black uppercase tracking-[0.22em] text-[#38BDF8]">
-                        TIM A
-                      </span>
-                      <p className="mt-1.5 truncate text-sm font-extrabold text-white">
-                        {getPlayerName(activeMatch.team_a_p1)}
-                      </p>
-                      <p className="truncate text-sm font-extrabold text-white/90">
-                        {getPlayerName(activeMatch.team_a_p2)}
-                      </p>
+                  return (
+                    <div
+                      className="relative grid grid-cols-2 overflow-hidden rounded-3xl border border-white/10 bg-[#0F1624] select-none"
+                      style={{ touchAction: "pan-x" }}
+                    >
+                      {/* Center Net Divider */}
+                      <div className="pointer-events-none absolute inset-y-4 left-1/2 z-10 w-px -translate-x-1/2 bg-gradient-to-b from-transparent via-white/20 to-transparent" />
+
+                      {sides.map((team, idx) => {
+                        const isA = team === "A";
+                        const p1 = isA
+                          ? activeMatch.team_a_p1
+                          : activeMatch.team_b_p1;
+                        const p2 = isA
+                          ? activeMatch.team_a_p2
+                          : activeMatch.team_b_p2;
+                        const score = isA
+                          ? activeMatch.score_a
+                          : activeMatch.score_b;
+                        const isServing =
+                          !serve.isComplete && serve.servingTeam === team;
+
+                        return (
+                          <div
+                            key={team}
+                            onPointerDown={(e) => onInlinePointerDown(team, e)}
+                            onPointerUp={(e) => onInlinePointerUp(team, e)}
+                            className={`relative flex cursor-pointer flex-col items-center justify-between bg-gradient-to-b to-transparent px-3 pb-4 pt-5 text-center transition ${
+                              isA
+                                ? "from-[#38BDF8]/[0.12] active:bg-[#38BDF8]/20"
+                                : "from-[#FB7185]/[0.12] active:bg-[#FB7185]/20"
+                            }`}
+                          >
+                            <div className="w-full">
+                              <span
+                                className={`font-mono text-[10px] font-black uppercase tracking-[0.22em] ${
+                                  isA ? "text-[#38BDF8]" : "text-[#FB7185]"
+                                }`}
+                              >
+                                TIM {team}
+                              </span>
+                              <p className="mt-1.5 truncate text-sm font-extrabold text-white">
+                                {getPlayerName(p1)}
+                              </p>
+                              <p className="truncate text-sm font-extrabold text-white/90">
+                                {getPlayerName(p2)}
+                              </p>
+                            </div>
+
+                            {/* Serve Badge + Dots */}
+                            <div className="mt-2.5 flex h-6 items-center justify-center">
+                              {isServing ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setFirstServer((prev) =>
+                                      prev === "A" ? "B" : "A"
+                                    )
+                                  }
+                                  title="Tap untuk tukar servis pertama"
+                                  className="inline-flex items-center gap-1.5 rounded-full border border-[#D4FF00]/40 bg-[#D4FF00]/12 px-2.5 py-0.5 font-mono text-[10px] font-black text-[#D4FF00]"
+                                >
+                                  <span>
+                                    {serve.isFinalPoint ? "FINAL" : "SERVIS"}
+                                  </span>
+                                  <span className="flex items-center gap-0.5">
+                                    {Array.from(
+                                      { length: serve.servesInThisTurn },
+                                      (_, dotIdx) => (
+                                        <span
+                                          key={dotIdx}
+                                          className={`h-1.5 w-1.5 rounded-full ${
+                                            dotIdx < serve.serveNumberInTurn
+                                              ? "bg-[#D4FF00]"
+                                              : "bg-[#D4FF00]/25"
+                                          }`}
+                                        />
+                                      )
+                                    )}
+                                  </span>
+                                </button>
+                              ) : (
+                                <span className="font-mono text-[9px] uppercase tracking-widest text-white/20">
+                                  RECEIVE
+                                </span>
+                              )}
+                            </div>
+
+                            <p className="my-3.5 font-mono text-7xl font-black leading-none tabular-nums text-white">
+                              {score}
+                            </p>
+
+                            <div
+                              className={`flex w-full items-center justify-between px-1 ${
+                                idx === 1 ? "flex-row-reverse" : ""
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                disabled={score === 0}
+                                onClick={() =>
+                                  isA
+                                    ? handleLiveScoreChange(
+                                        activeMatch.score_a - 1,
+                                        activeMatch.score_b
+                                      )
+                                    : handleLiveScoreChange(
+                                        activeMatch.score_a,
+                                        activeMatch.score_b - 1
+                                      )
+                                }
+                                aria-label={`Kurangi skor Tim ${team}`}
+                                className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.06] text-[#8B9BB4] hover:text-white disabled:opacity-25"
+                              >
+                                <RotateCcw className="h-3.5 w-3.5" />
+                              </button>
+                              <span
+                                className={`font-mono text-[10px] ${
+                                  isA
+                                    ? "text-[#38BDF8]/70"
+                                    : "text-[#FB7185]/70"
+                                }`}
+                              >
+                                TAP +1 • ↓ -1
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
-
-                    <p className="my-5 font-mono text-7xl font-black leading-none tabular-nums text-white">
-                      {activeMatch.score_a}
-                    </p>
-
-                    <div className="flex w-full items-center justify-between px-1">
-                      <button
-                        type="button"
-                        disabled={activeMatch.score_a === 0}
-                        onClick={() =>
-                          handleLiveScoreChange(
-                            activeMatch.score_a - 1,
-                            activeMatch.score_b
-                          )
-                        }
-                        aria-label="Kurangi skor Tim A"
-                        className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.06] text-[#8B9BB4] hover:text-white disabled:opacity-25"
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" />
-                      </button>
-                      <span className="font-mono text-[10px] text-[#38BDF8]/70">
-                        TAP +1 • ↓ -1
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Team B */}
-                  <div
-                    onPointerDown={(e) => onInlinePointerDown("B", e)}
-                    onPointerUp={(e) => onInlinePointerUp("B", e)}
-                    className="relative flex cursor-pointer flex-col items-center justify-between bg-gradient-to-b from-[#FB7185]/[0.12] to-transparent px-3 pb-4 pt-5 text-center transition active:bg-[#FB7185]/20"
-                  >
-                    <div className="w-full">
-                      <span className="font-mono text-[10px] font-black uppercase tracking-[0.22em] text-[#FB7185]">
-                        TIM B
-                      </span>
-                      <p className="mt-1.5 truncate text-sm font-extrabold text-white">
-                        {getPlayerName(activeMatch.team_b_p1)}
-                      </p>
-                      <p className="truncate text-sm font-extrabold text-white/90">
-                        {getPlayerName(activeMatch.team_b_p2)}
-                      </p>
-                    </div>
-
-                    <p className="my-5 font-mono text-7xl font-black leading-none tabular-nums text-white">
-                      {activeMatch.score_b}
-                    </p>
-
-                    <div className="flex w-full items-center justify-between px-1">
-                      <span className="font-mono text-[10px] text-[#FB7185]/70">
-                        TAP +1 • ↓ -1
-                      </span>
-                      <button
-                        type="button"
-                        disabled={activeMatch.score_b === 0}
-                        onClick={() =>
-                          handleLiveScoreChange(
-                            activeMatch.score_a,
-                            activeMatch.score_b - 1
-                          )
-                        }
-                        aria-label="Kurangi skor Tim B"
-                        className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.06] text-[#8B9BB4] hover:text-white disabled:opacity-25"
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
+                  );
+                })()}
 
                 {/* Slim Progress Bar */}
                 <div className="h-1 overflow-hidden rounded-full bg-white/[0.08]">
@@ -1387,6 +1455,12 @@ export function SessionRoomClient({
           scoreA={activeMatch.score_a}
           scoreB={activeMatch.score_b}
           canEdit={canEdit}
+          firstServer={firstServer}
+          swappedSides={swappedSides}
+          onToggleFirstServer={() =>
+            setFirstServer((prev) => (prev === "A" ? "B" : "A"))
+          }
+          onToggleSwappedSides={() => setSwappedSides((prev) => !prev)}
           onChangeScore={handleLiveScoreChange}
           onFinishMatch={() => handleCompleteActiveMatch()}
           onOpenQuickScore={() => {

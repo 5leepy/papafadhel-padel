@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
+  ArrowLeftRight,
   CheckCircle2,
   ChevronDown,
   Lock,
@@ -12,6 +13,7 @@ import {
   Smartphone,
   X,
 } from "lucide-react";
+import { getServeState, type TeamSide } from "@/lib/serve";
 
 interface FullScreenScoreboardProps {
   roundNumber: number;
@@ -21,6 +23,10 @@ interface FullScreenScoreboardProps {
   scoreA: number;
   scoreB: number;
   canEdit: boolean;
+  firstServer: TeamSide;
+  swappedSides: boolean;
+  onToggleFirstServer: () => void;
+  onToggleSwappedSides: () => void;
   onChangeScore: (nextA: number, nextB: number) => void;
   onFinishMatch: () => void;
   onOpenQuickScore: () => void;
@@ -38,6 +44,10 @@ export function FullScreenScoreboard({
   scoreA,
   scoreB,
   canEdit,
+  firstServer,
+  swappedSides,
+  onToggleFirstServer,
+  onToggleSwappedSides,
   onChangeScore,
   onFinishMatch,
   onOpenQuickScore,
@@ -45,10 +55,14 @@ export function FullScreenScoreboard({
   onClose,
 }: FullScreenScoreboardProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const prevTotalRef = useRef<number>(scoreA + scoreB);
   const [layoutMode, setLayoutMode] = useState<LayoutMode>("auto");
   const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
+  const [switchBannerTeam, setSwitchBannerTeam] = useState<TeamSide | null>(
+    null
+  );
   const [feedback, setFeedback] = useState<{
-    team: "A" | "B";
+    team: TeamSide;
     delta: 1 | -1;
     key: number;
   } | null>(null);
@@ -58,7 +72,7 @@ export function FullScreenScoreboard({
   });
 
   const pointerStartRef = useRef<{
-    team: "A" | "B";
+    team: TeamSide;
     x: number;
     y: number;
     pointerId: number;
@@ -66,6 +80,22 @@ export function FullScreenScoreboard({
 
   const totalPoints = scoreA + scoreB;
   const isComplete = totalPoints >= targetPoints;
+  const serve = getServeState(scoreA, scoreB, targetPoints, firstServer);
+
+  // Trigger brief "GANTI SERVIS" banner whenever total advances onto a switch boundary
+  useEffect(() => {
+    const prev = prevTotalRef.current;
+    prevTotalRef.current = totalPoints;
+
+    if (totalPoints > prev && serve.isSwitchPoint) {
+      setSwitchBannerTeam(serve.servingTeam);
+      if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+        navigator.vibrate([25, 45, 25]);
+      }
+      const timer = setTimeout(() => setSwitchBannerTeam(null), 2400);
+      return () => clearTimeout(timer);
+    }
+  }, [totalPoints, serve.isSwitchPoint, serve.servingTeam]);
 
   // Screen Wake Lock so the courtside phone never dims/sleeps
   useEffect(() => {
@@ -76,7 +106,7 @@ export function FullScreenScoreboard({
           wakeLock = await navigator.wakeLock.request("screen");
         }
       } catch {
-        // Wake Lock is optional progressive enhancement
+        // Optional progressive enhancement
       }
     };
     requestWakeLock();
@@ -94,7 +124,6 @@ export function FullScreenScoreboard({
     };
   }, []);
 
-  // Track native fullscreen changes
   useEffect(() => {
     const onFsChange = () => {
       setIsNativeFullscreen(Boolean(document.fullscreenElement));
@@ -105,24 +134,27 @@ export function FullScreenScoreboard({
 
   const toggleNativeFullscreen = async () => {
     try {
-      if (!document.fullscreenElement && containerRef.current?.requestFullscreen) {
+      if (
+        !document.fullscreenElement &&
+        containerRef.current?.requestFullscreen
+      ) {
         await containerRef.current.requestFullscreen();
       } else if (document.fullscreenElement) {
         await document.exitFullscreen();
       }
     } catch {
-      // iOS Safari doesn't support requestFullscreen on div; CSS fixed inset-0 handles it
+      // iOS Safari fallback handled by fixed inset-0
     }
   };
 
-  const triggerFeedback = (team: "A" | "B", delta: 1 | -1) => {
+  const triggerFeedback = (team: TeamSide, delta: 1 | -1) => {
     setFeedback({ team, delta, key: Date.now() });
     if (typeof navigator !== "undefined" && "vibrate" in navigator) {
       navigator.vibrate(delta === 1 ? 15 : [10, 25, 10]);
     }
   };
 
-  const applyDelta = (team: "A" | "B", delta: 1 | -1) => {
+  const applyDelta = (team: TeamSide, delta: 1 | -1) => {
     if (!canEdit) {
       onRequestUnlock();
       return;
@@ -149,10 +181,9 @@ export function FullScreenScoreboard({
   };
 
   const handlePointerDown = (
-    team: "A" | "B",
+    team: TeamSide,
     e: React.PointerEvent<HTMLDivElement>
   ) => {
-    // Ignore clicks on inner buttons
     if ((e.target as HTMLElement).closest("button")) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     pointerStartRef.current = {
@@ -164,7 +195,7 @@ export function FullScreenScoreboard({
   };
 
   const handlePointerMove = (
-    team: "A" | "B",
+    team: TeamSide,
     e: React.PointerEvent<HTMLDivElement>
   ) => {
     const start = pointerStartRef.current;
@@ -178,7 +209,7 @@ export function FullScreenScoreboard({
   };
 
   const handlePointerUp = (
-    team: "A" | "B",
+    team: TeamSide,
     e: React.PointerEvent<HTMLDivElement>
   ) => {
     const start = pointerStartRef.current;
@@ -190,26 +221,28 @@ export function FullScreenScoreboard({
     pointerStartRef.current = null;
     setDragOffset((prev) => ({ ...prev, [team]: 0 }));
 
-    // Slide down >= 42px => -1 point
     if (dy >= 42 && dy > dx * 1.2) {
       applyDelta(team, -1);
       return;
     }
 
-    // Crisp tap (small movement) => +1 point
     if (dx < 18 && Math.abs(dy) < 18) {
       applyDelta(team, 1);
     }
   };
 
-  const handlePointerCancel = (team: "A" | "B") => {
+  const handlePointerCancel = (team: TeamSide) => {
     pointerStartRef.current = null;
     setDragOffset((prev) => ({ ...prev, [team]: 0 }));
   };
 
   const cycleLayout = () => {
     setLayoutMode((prev) =>
-      prev === "auto" ? "horizontal" : prev === "horizontal" ? "vertical" : "auto"
+      prev === "auto"
+        ? "horizontal"
+        : prev === "horizontal"
+          ? "vertical"
+          : "auto"
     );
   };
 
@@ -227,20 +260,166 @@ export function FullScreenScoreboard({
         ? "Horizontal"
         : "Vertikal";
 
+  const panelOrder: TeamSide[] = swappedSides ? ["B", "A"] : ["A", "B"];
+
+  const renderPanel = (team: TeamSide) => {
+    const isA = team === "A";
+    const names = isA ? teamANames : teamBNames;
+    const score = isA ? scoreA : scoreB;
+    const isServing = !serve.isComplete && serve.servingTeam === team;
+    const offset = dragOffset[team];
+
+    return (
+      <div
+        key={team}
+        onPointerDown={(e) => handlePointerDown(team, e)}
+        onPointerMove={(e) => handlePointerMove(team, e)}
+        onPointerUp={(e) => handlePointerUp(team, e)}
+        onPointerCancel={() => handlePointerCancel(team)}
+        className={`relative flex flex-1 cursor-pointer flex-col items-center justify-center overflow-hidden p-4 transition-colors active:brightness-110 ${
+          isA
+            ? "bg-gradient-to-br from-[#0C2D48] via-[#0A2239] to-[#071526]"
+            : "bg-gradient-to-br from-[#3D1225] via-[#2D0E1D] to-[#1A0913]"
+        }`}
+      >
+        {/* Top team accent bar */}
+        <div
+          className={`pointer-events-none absolute inset-x-0 top-0 h-1.5 ${
+            isA ? "bg-[#38BDF8]" : "bg-[#FB7185]"
+          }`}
+        />
+
+        {/* Swipe down visual indicator */}
+        {offset > 12 && (
+          <div
+            className="pointer-events-none absolute top-4 flex items-center gap-1 rounded-full bg-rose-500/90 px-3 py-1 text-xs font-extrabold text-white shadow-lg"
+            style={{ transform: `translateY(${offset * 0.35}px)` }}
+          >
+            <ChevronDown className="h-4 w-4" />
+            {offset >= 42 ? "Lepas untuk -1" : "Geser bawah untuk -1"}
+          </div>
+        )}
+
+        {/* Tap feedback pulse */}
+        {feedback?.team === team && (
+          <div
+            key={feedback.key}
+            className={`pointer-events-none absolute right-5 top-5 rounded-full px-3 py-1 font-mono text-sm font-black ${
+              feedback.delta === 1
+                ? isA
+                  ? "bg-[#38BDF8] text-[#071526]"
+                  : "bg-[#FB7185] text-[#1A0913]"
+                : "bg-amber-400 text-[#070B14]"
+            }`}
+          >
+            {feedback.delta === 1 ? "+1" : "-1"}
+          </div>
+        )}
+
+        {/* Team label + names */}
+        <div className="pointer-events-none text-center">
+          <p
+            className={`text-xs font-extrabold uppercase tracking-[0.2em] ${
+              isA ? "text-[#38BDF8]" : "text-[#FB7185]"
+            }`}
+          >
+            TIM {team}
+          </p>
+          <p className="mt-1 text-base font-bold text-white/95 sm:text-xl">
+            {names[0]}{" "}
+            <span className={isA ? "text-[#38BDF8]/70" : "text-[#FB7185]/70"}>
+              &
+            </span>{" "}
+            {names[1]}
+          </p>
+        </div>
+
+        {/* Serve Indicator Badge + 5-dot counter (tap to toggle first server) */}
+        <div className="mt-2.5 flex h-7 items-center justify-center">
+          {isServing ? (
+            <button
+              type="button"
+              onClick={onToggleFirstServer}
+              title="Tap untuk tukar giliran servis pertama"
+              className="flex items-center gap-2 rounded-full border border-[#D4FF00]/45 bg-[#D4FF00]/15 px-3 py-1 text-[11px] font-black tracking-wider text-[#D4FF00] transition hover:bg-[#D4FF00]/25"
+            >
+              <span>{serve.isFinalPoint ? "FINAL SERVE" : "SERVIS"}</span>
+              <span className="flex items-center gap-1">
+                {Array.from({ length: serve.servesInThisTurn }, (_, idx) => {
+                  const filled = idx < serve.serveNumberInTurn;
+                  return (
+                    <span
+                      key={idx}
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        filled ? "bg-[#D4FF00]" : "bg-[#D4FF00]/30"
+                      }`}
+                    />
+                  );
+                })}
+              </span>
+            </button>
+          ) : (
+            <span className="text-[10px] font-semibold uppercase tracking-widest text-white/20">
+              RECEIVE
+            </span>
+          )}
+        </div>
+
+        {/* Massive Score Number */}
+        <div
+          className={`pointer-events-none my-1 font-mono font-extrabold leading-none tabular-nums text-white transition-transform ${
+            isA
+              ? "drop-shadow-[0_6px_24px_rgba(56,189,248,0.35)]"
+              : "drop-shadow-[0_6px_24px_rgba(251,113,133,0.35)]"
+          }`}
+          style={{
+            fontSize: "clamp(5.2rem, 23vmin, 14.5rem)",
+            transform: `translateY(${offset * 0.25}px)`,
+          }}
+        >
+          {score}
+        </div>
+
+        <div
+          className={`pointer-events-none flex items-center gap-3 text-[11px] font-medium ${
+            isA ? "text-[#7DD3FC]/75" : "text-[#FDA4AF]/75"
+          }`}
+        >
+          <span>Tap layar +1</span>
+          <span>•</span>
+          <span>Slide ↓ -1</span>
+        </div>
+
+        {/* Small fallback minus button */}
+        <button
+          type="button"
+          onClick={() => applyDelta(team, -1)}
+          disabled={score === 0}
+          aria-label={`Kurangi skor Tim ${team}`}
+          className={`absolute bottom-3 ${
+            team === panelOrder[0] ? "left-3" : "right-3"
+          } flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-black/25 text-white/70 transition hover:bg-black/45 hover:text-white disabled:opacity-25`}
+        >
+          <RotateCcw className="h-4 w-4" />
+        </button>
+      </div>
+    );
+  };
+
   return (
     <div
       ref={containerRef}
-      className="fixed inset-0 z-50 flex h-dvh w-dvw select-none flex-col bg-[#070C16] text-white"
+      className="fixed inset-0 z-50 flex h-dvh w-dvw select-none flex-col bg-[#070B14] text-white"
       style={{ touchAction: "none" }}
     >
       {/* Top floating bar */}
-      <div className="z-20 flex items-center justify-between gap-2 border-b border-white/10 bg-[#0B1220]/90 px-3 py-2 backdrop-blur-md pt-safe">
+      <div className="z-20 flex items-center justify-between gap-2 border-b border-white/10 bg-[#070B14]/92 px-3 py-2 backdrop-blur-md pt-safe">
         <div className="flex items-center gap-2">
-          <span className="rounded-lg bg-[#D4FF00]/15 px-2.5 py-1 text-xs font-extrabold tracking-wide text-[#D4FF00]">
-            RONDE {roundNumber}
+          <span className="rounded-lg bg-[#D4FF00]/15 px-2.5 py-1 font-mono text-xs font-extrabold tracking-wide text-[#D4FF00]">
+            R{String(roundNumber).padStart(2, "0")}
           </span>
-          <span className="font-mono text-xs font-bold tabular-nums text-[#94A3B8]">
-            {totalPoints} / {targetPoints}
+          <span className="font-mono text-xs font-bold tabular-nums text-[#8B9BB4]">
+            {totalPoints}/{targetPoints}
           </span>
           {!canEdit && (
             <button
@@ -249,12 +428,27 @@ export function FullScreenScoreboard({
               className="flex items-center gap-1 rounded-lg bg-amber-500/20 px-2 py-1 text-[11px] font-bold text-amber-300"
             >
               <Lock className="h-3 w-3" />
-              Buka PIN
+              PIN
             </button>
           )}
         </div>
 
         <div className="flex items-center gap-1.5">
+          {/* Flip Left/Right Sides button */}
+          <button
+            type="button"
+            onClick={onToggleSwappedSides}
+            title="Tukar sisi tampilan Tim A & Tim B di layar ini"
+            className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+              swappedSides
+                ? "bg-[#D4FF00]/20 text-[#D4FF00]"
+                : "bg-white/10 text-white/90 hover:bg-white/20"
+            }`}
+          >
+            <ArrowLeftRight className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Tukar Sisi</span>
+          </button>
+
           <button
             type="button"
             onClick={cycleLayout}
@@ -299,153 +493,37 @@ export function FullScreenScoreboard({
       </div>
 
       {/* Main Split Score Panels */}
-      <div className={`relative flex flex-1 overflow-hidden ${flexDirectionClass}`}>
-        {/* TEAM A PANEL */}
-        <div
-          onPointerDown={(e) => handlePointerDown("A", e)}
-          onPointerMove={(e) => handlePointerMove("A", e)}
-          onPointerUp={(e) => handlePointerUp("A", e)}
-          onPointerCancel={() => handlePointerCancel("A")}
-          className="relative flex flex-1 cursor-pointer flex-col items-center justify-center overflow-hidden bg-gradient-to-br from-[#0C2D48] via-[#0A2239] to-[#071526] p-4 transition-colors active:brightness-110"
-        >
-          {/* Subtle top accent bar */}
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-1.5 bg-[#38BDF8]" />
-
-          {/* Swipe down visual indicator */}
-          {dragOffset.A > 12 && (
-            <div
-              className="pointer-events-none absolute top-4 flex items-center gap-1 rounded-full bg-rose-500/90 px-3 py-1 text-xs font-extrabold text-white shadow-lg"
-              style={{ transform: `translateY(${dragOffset.A * 0.35}px)` }}
-            >
-              <ChevronDown className="h-4 w-4" />
-              {dragOffset.A >= 42 ? "Lepas untuk -1" : "Geser bawah untuk -1"}
-            </div>
-          )}
-
-          {/* Feedback pulse */}
-          {feedback?.team === "A" && (
-            <div
-              key={feedback.key}
-              className={`pointer-events-none absolute right-5 top-5 rounded-full px-3 py-1 font-mono text-sm font-black ${
-                feedback.delta === 1
-                  ? "bg-[#38BDF8] text-[#071526]"
-                  : "bg-rose-500 text-white"
-              }`}
-            >
-              {feedback.delta === 1 ? "+1" : "-1"}
-            </div>
-          )}
-
-          <div className="pointer-events-none text-center">
-            <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-[#38BDF8]">
-              TIM A
-            </p>
-            <p className="mt-1 text-base font-bold text-white/95 sm:text-xl">
-              {teamANames[0]} <span className="text-[#38BDF8]/70">&</span>{" "}
-              {teamANames[1]}
-            </p>
-          </div>
-
-          <div
-            className="pointer-events-none my-2 font-mono font-extrabold leading-none tabular-nums text-white drop-shadow-[0_6px_24px_rgba(56,189,248,0.35)] transition-transform"
-            style={{
-              fontSize: "clamp(5.5rem, 24vmin, 15rem)",
-              transform: `translateY(${dragOffset.A * 0.25}px)`,
-            }}
-          >
-            {scoreA}
-          </div>
-
-          <div className="pointer-events-none flex items-center gap-3 text-[11px] font-medium text-[#7DD3FC]/75">
-            <span>Tap layar +1</span>
-            <span>•</span>
-            <span>Slide ↓ -1</span>
-          </div>
-
-          {/* Small fallback minus button for accessibility / mouse users */}
-          <button
-            type="button"
-            onClick={() => applyDelta("A", -1)}
-            disabled={scoreA === 0}
-            aria-label="Kurangi skor Tim A"
-            className="absolute bottom-3 left-3 flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-black/25 text-white/70 transition hover:bg-black/45 hover:text-white disabled:opacity-25"
-          >
-            <RotateCcw className="h-4 w-4" />
-          </button>
-        </div>
+      <div
+        className={`relative flex flex-1 overflow-hidden ${flexDirectionClass}`}
+      >
+        {renderPanel(panelOrder[0])}
 
         {/* Divider */}
-        <div className="z-10 h-1 w-full bg-white/15 landscape:h-full landscape:w-1" />
-
-        {/* TEAM B PANEL */}
         <div
-          onPointerDown={(e) => handlePointerDown("B", e)}
-          onPointerMove={(e) => handlePointerMove("B", e)}
-          onPointerUp={(e) => handlePointerUp("B", e)}
-          onPointerCancel={() => handlePointerCancel("B")}
-          className="relative flex flex-1 cursor-pointer flex-col items-center justify-center overflow-hidden bg-gradient-to-br from-[#3D1225] via-[#2D0E1D] to-[#1A0913] p-4 transition-colors active:brightness-110"
-        >
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-1.5 bg-[#FB7185]" />
+          className={`z-10 bg-white/15 ${
+            layoutMode === "horizontal"
+              ? "h-full w-1"
+              : layoutMode === "vertical"
+                ? "h-1 w-full"
+                : "h-1 w-full landscape:h-full landscape:w-1"
+          }`}
+        />
 
-          {dragOffset.B > 12 && (
-            <div
-              className="pointer-events-none absolute top-4 flex items-center gap-1 rounded-full bg-rose-500/90 px-3 py-1 text-xs font-extrabold text-white shadow-lg"
-              style={{ transform: `translateY(${dragOffset.B * 0.35}px)` }}
-            >
-              <ChevronDown className="h-4 w-4" />
-              {dragOffset.B >= 42 ? "Lepas untuk -1" : "Geser bawah untuk -1"}
+        {renderPanel(panelOrder[1])}
+
+        {/* Switch Serve Flash Pill */}
+        {switchBannerTeam && !isComplete && (
+          <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center px-4">
+            <div className="flex items-center gap-2 rounded-full border border-[#D4FF00]/60 bg-[#070B14]/95 px-5 py-2.5 text-xs font-black uppercase tracking-wider text-[#D4FF00] shadow-[0_8px_32px_rgba(0,0,0,0.65)] backdrop-blur-md sm:text-sm">
+              <ArrowLeftRight className="h-4 w-4" />
+              <span>
+                {serve.isFinalPoint
+                  ? `FINAL POINT • SERVIS TIM ${switchBannerTeam}`
+                  : `GANTI SERVIS → TIM ${switchBannerTeam}`}
+              </span>
             </div>
-          )}
-
-          {feedback?.team === "B" && (
-            <div
-              key={feedback.key}
-              className={`pointer-events-none absolute right-5 top-5 rounded-full px-3 py-1 font-mono text-sm font-black ${
-                feedback.delta === 1
-                  ? "bg-[#FB7185] text-[#1A0913]"
-                  : "bg-amber-400 text-[#0B1220]"
-              }`}
-            >
-              {feedback.delta === 1 ? "+1" : "-1"}
-            </div>
-          )}
-
-          <div className="pointer-events-none text-center">
-            <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-[#FB7185]">
-              TIM B
-            </p>
-            <p className="mt-1 text-base font-bold text-white/95 sm:text-xl">
-              {teamBNames[0]} <span className="text-[#FB7185]/70">&</span>{" "}
-              {teamBNames[1]}
-            </p>
           </div>
-
-          <div
-            className="pointer-events-none my-2 font-mono font-extrabold leading-none tabular-nums text-white drop-shadow-[0_6px_24px_rgba(251,113,133,0.35)] transition-transform"
-            style={{
-              fontSize: "clamp(5.5rem, 24vmin, 15rem)",
-              transform: `translateY(${dragOffset.B * 0.25}px)`,
-            }}
-          >
-            {scoreB}
-          </div>
-
-          <div className="pointer-events-none flex items-center gap-3 text-[11px] font-medium text-[#FDA4AF]/75">
-            <span>Tap layar +1</span>
-            <span>•</span>
-            <span>Slide ↓ -1</span>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => applyDelta("B", -1)}
-            disabled={scoreB === 0}
-            aria-label="Kurangi skor Tim B"
-            className="absolute bottom-3 right-3 flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-black/25 text-white/70 transition hover:bg-black/45 hover:text-white disabled:opacity-25"
-          >
-            <RotateCcw className="h-4 w-4" />
-          </button>
-        </div>
+        )}
 
         {/* Complete 21-point CTA floating banner */}
         {isComplete && (
@@ -453,10 +531,10 @@ export function FullScreenScoreboard({
             <button
               type="button"
               onClick={canEdit ? onFinishMatch : onRequestUnlock}
-              className="pointer-events-auto flex items-center gap-2 rounded-2xl bg-[#D4FF00] px-6 py-4 text-sm font-black tracking-wide text-[#0B1220] shadow-[0_12px_36px_rgba(212,255,0,0.45)] transition hover:brightness-105 active:scale-95 sm:text-base"
+              className="pointer-events-auto flex items-center gap-2 rounded-2xl bg-[#D4FF00] px-6 py-4 text-sm font-black tracking-wide text-[#070B14] shadow-[0_12px_36px_rgba(212,255,0,0.45)] transition hover:brightness-105 active:scale-95 sm:text-base"
             >
               <CheckCircle2 className="h-5 w-5" />
-              SIMPAN SKOR ({scoreA} - {scoreB}) & LANJUT RONDE
+              SIMPAN SKOR ({scoreA} – {scoreB}) & LANJUT
             </button>
           </div>
         )}

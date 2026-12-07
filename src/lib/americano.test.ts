@@ -3,6 +3,7 @@ import { generateNextAmericanoMatch } from "./americano";
 import { computeSessionStandings } from "./standings";
 import { formatWhatsAppRecap } from "./whatsapp";
 import { formatPlayerName } from "./format";
+import { getServeState } from "./serve";
 import type { Match, Player, Session, SessionPlayer } from "./types";
 
 function makePlayers(count: number): {
@@ -278,5 +279,39 @@ describe("Standings (Avg Points + MVP Threshold) & WhatsApp Recap", () => {
     expect(formatPlayerName("  budi   santoso ")).toBe("Budi Santoso");
     expect(formatPlayerName("AJ")).toBe("AJ");
     expect(formatPlayerName("papa fadhel")).toBe("Papa Fadhel");
+  });
+
+  it("switches serve every 5 points in 21-point mode and returns to first server at point 20", () => {
+    expect(getServeState(0, 0, 21, "A")).toMatchObject({
+      servingTeam: "A",
+      serveNumberInTurn: 1,
+      servesInThisTurn: 5,
+      isSwitchPoint: false,
+    });
+    expect(getServeState(3, 2, 21, "A")).toMatchObject({
+      servingTeam: "B",
+      serveNumberInTurn: 1,
+      isSwitchPoint: true,
+    });
+    expect(getServeState(6, 4, 21, "A")).toMatchObject({
+      servingTeam: "A",
+      serveNumberInTurn: 1,
+      isSwitchPoint: true,
+    });
+    expect(getServeState(8, 7, 21, "A")).toMatchObject({
+      servingTeam: "B",
+      serveNumberInTurn: 1,
+      isSwitchPoint: true,
+    });
+    // Final deciding point (total = 20) returns to first server ("A")
+    expect(getServeState(10, 10, 21, "A")).toMatchObject({
+      servingTeam: "A",
+      serveNumberInTurn: 1,
+      servesInThisTurn: 1,
+      isFinalPoint: true,
+      isSwitchPoint: true,
+    });
+    // Swapped first server ("B")
+    expect(getServeState(10, 10, 21, "B").servingTeam).toBe("B");
   });
 });
