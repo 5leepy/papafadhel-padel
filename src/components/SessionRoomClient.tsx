@@ -229,6 +229,11 @@ export function SessionRoomClient({
     [matches]
   );
 
+  // Reset first server to Team A whenever a new round starts
+  useEffect(() => {
+    setFirstServer("A");
+  }, [activeMatch?.id]);
+
   const completedMatches = useMemo(
     () =>
       matches
@@ -744,6 +749,39 @@ export function SessionRoomClient({
                   </div>
                 </div>
 
+                {/* First-server picker (only shown at 0-0 before match starts) */}
+                {activeMatch.score_a + activeMatch.score_b === 0 && (
+                  <div className="flex items-center justify-between rounded-2xl border border-white/[0.08] bg-[#0F1624] px-3.5 py-2">
+                    <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#8B9BB4]">
+                      Servis Pertama
+                    </span>
+                    <div className="flex gap-1 rounded-full bg-[#070B14] p-0.5 font-mono text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => setFirstServer("A")}
+                        className={`rounded-full px-3 py-1 font-black transition ${
+                          firstServer === "A"
+                            ? "bg-[#38BDF8] text-[#070B14]"
+                            : "text-[#8B9BB4] hover:text-white"
+                        }`}
+                      >
+                        TIM A
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFirstServer("B")}
+                        className={`rounded-full px-3 py-1 font-black transition ${
+                          firstServer === "B"
+                            ? "bg-[#FB7185] text-[#070B14]"
+                            : "text-[#8B9BB4] hover:text-white"
+                        }`}
+                      >
+                        TIM B
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {/* Courtside Split Scoreboard Card */}
                 {(() => {
                   const serve = getServeState(
@@ -805,19 +843,10 @@ export function SessionRoomClient({
                               </p>
                             </div>
 
-                            {/* Serve Badge + Dots */}
+                            {/* Serve Badge + Dots (read-only once match starts) */}
                             <div className="mt-2.5 flex h-6 items-center justify-center">
                               {isServing ? (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setFirstServer((prev) =>
-                                      prev === "A" ? "B" : "A"
-                                    )
-                                  }
-                                  title="Tap untuk tukar servis pertama"
-                                  className="inline-flex items-center gap-1.5 rounded-full border border-[#D4FF00]/40 bg-[#D4FF00]/12 px-2.5 py-0.5 font-mono text-[10px] font-black text-[#D4FF00]"
-                                >
+                                <span className="pointer-events-none inline-flex items-center gap-1.5 rounded-full border border-[#D4FF00]/40 bg-[#D4FF00]/12 px-2.5 py-0.5 font-mono text-[10px] font-black text-[#D4FF00]">
                                   <span>
                                     {serve.isFinalPoint ? "FINAL" : "SERVIS"}
                                   </span>
@@ -836,9 +865,9 @@ export function SessionRoomClient({
                                       )
                                     )}
                                   </span>
-                                </button>
+                                </span>
                               ) : (
-                                <span className="font-mono text-[9px] uppercase tracking-widest text-white/20">
+                                <span className="pointer-events-none font-mono text-[9px] uppercase tracking-widest text-white/20">
                                   RECEIVE
                                 </span>
                               )}

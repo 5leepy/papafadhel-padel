@@ -334,32 +334,49 @@ export function FullScreenScoreboard({
           </p>
         </div>
 
-        {/* Serve Indicator Badge + 5-dot counter (tap to toggle first server) */}
+        {/* Serve Indicator Badge + 5-dot counter (locked once score > 0) */}
         <div className="mt-2.5 flex h-7 items-center justify-center">
           {isServing ? (
-            <button
-              type="button"
-              onClick={onToggleFirstServer}
-              title="Tap untuk tukar giliran servis pertama"
-              className="flex items-center gap-2 rounded-full border border-[#D4FF00]/45 bg-[#D4FF00]/15 px-3 py-1 text-[11px] font-black tracking-wider text-[#D4FF00] transition hover:bg-[#D4FF00]/25"
-            >
-              <span>{serve.isFinalPoint ? "FINAL SERVE" : "SERVIS"}</span>
-              <span className="flex items-center gap-1">
-                {Array.from({ length: serve.servesInThisTurn }, (_, idx) => {
-                  const filled = idx < serve.serveNumberInTurn;
-                  return (
+            totalPoints === 0 ? (
+              <button
+                type="button"
+                onClick={onToggleFirstServer}
+                title="Tap untuk ganti tim servis pertama (terkunci setelah poin pertama)"
+                className="flex items-center gap-2 rounded-full border border-[#D4FF00]/50 bg-[#D4FF00]/15 px-3 py-1 text-[11px] font-black tracking-wider text-[#D4FF00] transition hover:bg-[#D4FF00]/25"
+              >
+                <span>SERVIS AWAL</span>
+                <span className="flex items-center gap-1">
+                  {Array.from({ length: serve.servesInThisTurn }, (_, idx) => (
                     <span
                       key={idx}
                       className={`h-1.5 w-1.5 rounded-full ${
-                        filled ? "bg-[#D4FF00]" : "bg-[#D4FF00]/30"
+                        idx < serve.serveNumberInTurn
+                          ? "bg-[#D4FF00]"
+                          : "bg-[#D4FF00]/30"
                       }`}
                     />
-                  );
-                })}
-              </span>
-            </button>
+                  ))}
+                </span>
+              </button>
+            ) : (
+              <div className="pointer-events-none flex items-center gap-2 rounded-full border border-[#D4FF00]/45 bg-[#D4FF00]/15 px-3 py-1 text-[11px] font-black tracking-wider text-[#D4FF00]">
+                <span>{serve.isFinalPoint ? "FINAL SERVE" : "SERVIS"}</span>
+                <span className="flex items-center gap-1">
+                  {Array.from({ length: serve.servesInThisTurn }, (_, idx) => (
+                    <span
+                      key={idx}
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        idx < serve.serveNumberInTurn
+                          ? "bg-[#D4FF00]"
+                          : "bg-[#D4FF00]/30"
+                      }`}
+                    />
+                  ))}
+                </span>
+              </div>
+            )
           ) : (
-            <span className="text-[10px] font-semibold uppercase tracking-widest text-white/20">
+            <span className="pointer-events-none text-[10px] font-semibold uppercase tracking-widest text-white/20">
               RECEIVE
             </span>
           )}
@@ -521,6 +538,43 @@ export function FullScreenScoreboard({
                   ? `FINAL POINT • SERVIS TIM ${switchBannerTeam}`
                   : `GANTI SERVIS → TIM ${switchBannerTeam}`}
               </span>
+            </div>
+          </div>
+        )}
+
+        {/* First-server quick picker (visible ONLY at 0-0 before first point) */}
+        {totalPoints === 0 && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-5 z-30 flex justify-center px-4 pb-safe">
+            <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-white/15 bg-[#070B14]/92 px-3 py-1.5 text-xs shadow-2xl backdrop-blur-md">
+              <span className="pl-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#8B9BB4]">
+                Servis Pertama:
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  if (firstServer !== "A") onToggleFirstServer();
+                }}
+                className={`rounded-full px-3 py-1 font-mono text-[11px] font-black transition ${
+                  firstServer === "A"
+                    ? "bg-[#38BDF8] text-[#070B14]"
+                    : "text-[#8B9BB4] hover:text-white"
+                }`}
+              >
+                TIM A
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (firstServer !== "B") onToggleFirstServer();
+                }}
+                className={`rounded-full px-3 py-1 font-mono text-[11px] font-black transition ${
+                  firstServer === "B"
+                    ? "bg-[#FB7185] text-[#070B14]"
+                    : "text-[#8B9BB4] hover:text-white"
+                }`}
+              >
+                TIM B
+              </button>
             </div>
           </div>
         )}
