@@ -25,13 +25,16 @@ export const metadata: Metadata = {
     title: "PAPAFADHEL",
   },
   icons: {
-    icon: "/icon.svg",
-    apple: "/icon.svg",
+    icon: [
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icon.svg", type: "image/svg+xml" },
+    ],
+    apple: [{ url: "/icon-180.png", sizes: "180x180", type: "image/png" }],
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0B1220",
+  themeColor: "#070B14",
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,

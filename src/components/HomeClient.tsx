@@ -16,6 +16,7 @@ import { formatPlayerName } from "@/lib/format";
 import { rpcCreateSession } from "@/lib/supabase";
 import { saveSessionPin } from "@/lib/pin-storage";
 import { ModalDialog } from "./ModalDialog";
+import { PwaInstallBanner } from "./PwaInstallBanner";
 import type { Match, Player, Session, SessionPlayer } from "@/lib/types";
 
 interface HomeClientProps {
@@ -210,6 +211,9 @@ export function HomeClient({
             Sesi Baru
           </button>
         </header>
+
+        {/* Smart PWA Install Banner (auto-hides when installed) */}
+        <PwaInstallBanner />
 
         {/* Active Sessions */}
         <section className="mt-7">
