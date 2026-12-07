@@ -16,9 +16,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "PAPAFADHEL Padel — Americano 21",
+  title: "PAPAFADHEL — Americano 21",
   description:
-    "Rotasi Fair Americano 21 poin, papan skor full-screen courtside, dan klasemen grup padel PAPAFADHEL.",
+    "Rotasi Fair Americano 21 poin, papan skor full-screen courtside, dan klasemen grup PAPAFADHEL.",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",

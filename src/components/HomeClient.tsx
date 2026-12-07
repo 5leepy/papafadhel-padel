@@ -6,17 +6,21 @@ import { useRouter } from "next/navigation";
 import {
   ArrowUpRight,
   Crown,
+  HelpCircle,
   KeyRound,
   Plus,
   RefreshCw,
+  Settings2,
   X,
 } from "lucide-react";
 import { computeAllTimeStandings } from "@/lib/standings";
 import { formatPlayerName } from "@/lib/format";
 import { rpcCreateSession } from "@/lib/supabase";
 import { saveSessionPin } from "@/lib/pin-storage";
+import { ManageMembersModal } from "./ManageMembersModal";
 import { ModalDialog } from "./ModalDialog";
 import { PwaInstallBanner } from "./PwaInstallBanner";
+import { ScoringInfoModal } from "./ScoringInfoModal";
 import type { Match, Player, Session, SessionPlayer } from "@/lib/types";
 
 interface HomeClientProps {
@@ -54,6 +58,8 @@ export function HomeClient({
 }: HomeClientProps) {
   const router = useRouter();
   const [createOpen, setCreateOpen] = useState(false);
+  const [manageMembersOpen, setManageMembersOpen] = useState(false);
+  const [scoringInfoOpen, setScoringInfoOpen] = useState(false);
 
   // Create session form state
   const [title, setTitle] = useState(generateDefaultTitle);
@@ -190,7 +196,7 @@ export function HomeClient({
             <div className="flex items-center gap-2">
               <span className="inline-block h-2 w-2 rounded-full bg-[#D4FF00]" />
               <span className="font-mono text-[11px] font-bold uppercase tracking-[0.26em] text-[#8B9BB4]">
-                PADEL CLUB • 21 PTS
+                AMERICANO • 21 PTS
               </span>
             </div>
             <h1 className="mt-1.5 text-3xl font-black tracking-[-0.03em] text-white">
@@ -198,18 +204,30 @@ export function HomeClient({
             </h1>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setErrorMsg(null);
-              setTitle(generateDefaultTitle());
-              setCreateOpen(true);
-            }}
-            className="flex h-11 items-center gap-1.5 rounded-full bg-[#D4FF00] px-5 text-xs font-black uppercase tracking-wider text-[#070B14] transition hover:brightness-105 active:scale-95"
-          >
-            <Plus className="h-4 w-4 stroke-[3]" />
-            Sesi Baru
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setManageMembersOpen(true)}
+              aria-label="Kelola Member (Admin)"
+              title="Kelola Member (Admin)"
+              className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-[#0F1624] text-[#8B9BB4] transition hover:border-white/25 hover:text-white"
+            >
+              <Settings2 className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setErrorMsg(null);
+                setTitle(generateDefaultTitle());
+                setCreateOpen(true);
+              }}
+              className="flex h-11 items-center gap-1.5 rounded-full bg-[#D4FF00] px-5 text-xs font-black uppercase tracking-wider text-[#070B14] transition hover:brightness-105 active:scale-95"
+            >
+              <Plus className="h-4 w-4 stroke-[3]" />
+              Sesi Baru
+            </button>
+          </div>
         </header>
 
         {/* Smart PWA Install Banner (auto-hides when installed) */}
@@ -286,13 +304,18 @@ export function HomeClient({
 
         {/* Hall of Fame */}
         <section className="mt-9">
-          <div className="mb-3 flex items-center justify-between">
+          <div className="mb-3 flex items-center justify-between gap-2">
             <h2 className="font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-[#8B9BB4]">
               Leaderboard All-Time
             </h2>
-            <span className="font-mono text-[10px] uppercase tracking-wider text-[#64748B]">
-              Avg / Match
-            </span>
+            <button
+              type="button"
+              onClick={() => setScoringInfoOpen(true)}
+              className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-[#0F1624] px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#8B9BB4] transition hover:border-white/25 hover:text-white"
+            >
+              <HelpCircle className="h-3 w-3 text-[#D4FF00]" />
+              <span>Cara Hitung</span>
+            </button>
           </div>
 
           {hallOfFame.length === 0 ? (
@@ -397,6 +420,29 @@ export function HomeClient({
             </div>
           </section>
         )}
+
+        {/* Subtle Version Footer */}
+        <footer className="mt-auto pt-12 text-center font-mono text-[10px] uppercase tracking-[0.24em] text-[#475569]">
+          PAPAFADHEL • v1.3
+        </footer>
+
+        {/* Admin Member Management Modal */}
+        <ManageMembersModal
+          open={manageMembersOpen}
+          onClose={() => setManageMembersOpen(false)}
+          players={initialPlayers}
+          matches={initialMatches}
+          onUpdated={() => {
+            router.refresh();
+          }}
+        />
+
+        {/* Scoring Info Modal */}
+        <ScoringInfoModal
+          open={scoringInfoOpen}
+          onClose={() => setScoringInfoOpen(false)}
+          targetPoints={21}
+        />
 
         {/* Create Session Modal */}
         <ModalDialog

@@ -37,6 +37,8 @@ export function mapRpcError(message?: string): string {
   if (!message) return "Terjadi kesalahan. Coba lagi.";
   if (message.includes("INVALID_ADMIN_PIN")) return "Master PIN Admin salah.";
   if (message.includes("ADMIN_PIN_LENGTH_INVALID")) return "Master PIN baru harus 4–12 karakter.";
+  if (message.includes("PLAYER_HAS_MATCHES")) return "Pemain sudah punya riwayat match. Gunakan Edit / Gabung Nama.";
+  if (message.includes("PLAYER_NOT_FOUND")) return "Pemain tidak ditemukan.";
   if (message.includes("INVALID_PIN")) return "PIN salah. Cek lagi PIN 4 digit sesi ini.";
   if (message.includes("PIN_LENGTH_INVALID")) return "PIN harus 4–8 karakter.";
   if (message.includes("TITLE_REQUIRED")) return "Nama sesi tidak boleh kosong.";
@@ -311,6 +313,49 @@ export async function rpcUpdateAdminPin(
   const { error } = await supabase.rpc("update_admin_pin", {
     p_current_pin: currentPin,
     p_new_pin: newPin,
+  });
+
+  if (error) throw new Error(mapRpcError(error.message));
+}
+
+export async function rpcVerifyAdminPin(adminPin: string): Promise<boolean> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.rpc("verify_admin_pin", {
+    p_admin_pin: adminPin,
+  });
+
+  if (error) throw new Error(mapRpcError(error.message));
+  return Boolean(data);
+}
+
+export async function rpcRenameOrMergePlayer(params: {
+  playerId: string;
+  newName: string;
+  adminPin: string;
+}): Promise<{ action: "renamed" | "merged"; player_id: string; name: string }> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.rpc("rename_or_merge_player", {
+    p_player_id: params.playerId,
+    p_new_name: params.newName,
+    p_admin_pin: params.adminPin,
+  });
+
+  if (error) throw new Error(mapRpcError(error.message));
+  return data as {
+    action: "renamed" | "merged";
+    player_id: string;
+    name: string;
+  };
+}
+
+export async function rpcDeleteUnusedPlayer(
+  playerId: string,
+  adminPin: string
+): Promise<void> {
+  const supabase = getSupabaseClient();
+  const { error } = await supabase.rpc("delete_unused_player", {
+    p_player_id: playerId,
+    p_admin_pin: adminPin,
   });
 
   if (error) throw new Error(mapRpcError(error.message));

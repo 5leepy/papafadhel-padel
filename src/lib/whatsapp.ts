@@ -20,7 +20,7 @@ export function formatWhatsAppRecap(params: {
   const medals = ["🥇", "🥈", "🥉"];
 
   const lines: string[] = [
-    `🎾 *PAPAFADHEL PADEL — REKAP SESI*`,
+    `🎾 *PAPAFADHEL — REKAP SESI*`,
     `📌 *${session.title}*`,
     `📅 ${dateStr}`,
     `⚡ Americano ${session.target_points} Poin • ${completedCount} Ronde`,
@@ -52,7 +52,7 @@ export function formatWhatsAppRecap(params: {
 
   lines.push("");
   lines.push(`_Syarat MVP: minimal main ${minMatchesForMvp} ronde._`);
-  lines.push(`_Powered by PAPAFADHEL Padel App_ 🎾`);
+  lines.push(`_Powered by PAPAFADHEL App_ 🎾`);
 
   return lines.join("\n");
 }

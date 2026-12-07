@@ -269,7 +269,7 @@ describe("Standings (Avg Points + MVP Threshold) & WhatsApp Recap", () => {
       matches,
       minMatchesForMvp,
     });
-    expect(recap).toContain("PAPAFADHEL PADEL");
+    expect(recap).toContain("PAPAFADHEL — REKAP SESI");
     expect(recap).toContain("Mabar Jumat Malam");
     expect(recap).toContain("MVP SESI:* Player 1");
   });
