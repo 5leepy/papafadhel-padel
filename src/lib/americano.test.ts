@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { generateNextAmericanoMatch } from "./americano";
 import { computeSessionStandings } from "./standings";
 import { formatWhatsAppRecap } from "./whatsapp";
+import { formatPlayerName } from "./format";
 import type { Match, Player, Session, SessionPlayer } from "./types";
 
 function makePlayers(count: number): {
@@ -270,5 +271,12 @@ describe("Standings (Avg Points + MVP Threshold) & WhatsApp Recap", () => {
     expect(recap).toContain("PAPAFADHEL PADEL");
     expect(recap).toContain("Mabar Jumat Malam");
     expect(recap).toContain("MVP SESI:* Player 1");
+  });
+
+  it("formats player names with smart Title Case", () => {
+    expect(formatPlayerName("fadhel")).toBe("Fadhel");
+    expect(formatPlayerName("  budi   santoso ")).toBe("Budi Santoso");
+    expect(formatPlayerName("AJ")).toBe("AJ");
+    expect(formatPlayerName("papa fadhel")).toBe("Papa Fadhel");
   });
 });

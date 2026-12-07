@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { computeAllTimeStandings } from "@/lib/standings";
+import { formatPlayerName } from "@/lib/format";
 import { rpcCreateSession } from "@/lib/supabase";
 import { saveSessionPin } from "@/lib/pin-storage";
 import { ModalDialog } from "./ModalDialog";
@@ -114,7 +115,7 @@ export function HomeClient({
   const addNamesFromInput = () => {
     const parts = nameInput
       .split(/[,\n]+/)
-      .map((s) => s.trim())
+      .map((s) => formatPlayerName(s))
       .filter(Boolean);
     if (parts.length === 0) return;
 
@@ -134,11 +135,11 @@ export function HomeClient({
     e.preventDefault();
     setErrorMsg(null);
 
-    const finalNames = [...selectedNames];
+    const finalNames = selectedNames.map(formatPlayerName).filter(Boolean);
     if (nameInput.trim()) {
       for (const part of nameInput
         .split(/[,\n]+/)
-        .map((s) => s.trim())
+        .map((s) => formatPlayerName(s))
         .filter(Boolean)) {
         if (!finalNames.some((n) => n.toLowerCase() === part.toLowerCase())) {
           finalNames.push(part);
@@ -497,6 +498,7 @@ export function HomeClient({
               <div className="flex gap-2">
                 <input
                   type="text"
+                  autoCapitalize="words"
                   value={nameInput}
                   onChange={(e) => setNameInput(e.target.value)}
                   onKeyDown={(e) => {

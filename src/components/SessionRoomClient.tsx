@@ -35,6 +35,7 @@ import {
   lineupSignature,
 } from "@/lib/americano";
 import { computeSessionStandings } from "@/lib/standings";
+import { formatPlayerName } from "@/lib/format";
 import { formatWhatsAppRecap } from "@/lib/whatsapp";
 import {
   fetchSessionBundleByCode,
@@ -460,7 +461,7 @@ export function SessionRoomClient({
   const handleAddPlayer = async (nameToAdd: string) => {
     const currentPin = requirePin();
     if (!currentPin) return;
-    const clean = nameToAdd.trim();
+    const clean = formatPlayerName(nameToAdd);
     if (!clean) return;
 
     const currentRound =
@@ -1137,6 +1138,7 @@ export function SessionRoomClient({
               >
                 <input
                   type="text"
+                  autoCapitalize="words"
                   value={newPlayerName}
                   onChange={(e) => setNewPlayerName(e.target.value)}
                   placeholder="Nama pemain..."
