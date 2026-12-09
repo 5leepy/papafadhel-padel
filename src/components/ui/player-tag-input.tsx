@@ -113,7 +113,7 @@ export function PlayerTagInput({
             }
           }}
           placeholder={value.length === 0 ? placeholder : "Tambah lagi..."}
-          className="min-w-[120px] flex-1 bg-transparent px-1 py-0.5 text-sm text-white placeholder-[#64748B] focus:outline-none"
+          className="min-w-[120px] flex-1 bg-transparent px-1 py-0.5 text-base text-white placeholder-[#64748B] focus:outline-none sm:text-sm"
         />
 
         {draft.trim().length > 0 && (

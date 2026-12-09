@@ -48,7 +48,7 @@ export function QuickScoreModal({
     >
       <div className="space-y-4">
         {/* Live preview */}
-        <div className="grid grid-cols-2 gap-3 rounded-xl border border-[#253654] bg-[#0B1220] p-3">
+        <div className="grid grid-cols-2 gap-3 rounded-xl border border-white/10 bg-[#070B14] p-3">
           <div className="text-center">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[#38BDF8]">
               Tim A
@@ -60,7 +60,7 @@ export function QuickScoreModal({
               <NumberFlow value={selectedA} willChange />
             </p>
           </div>
-          <div className="border-l border-[#253654] text-center">
+          <div className="border-l border-white/10 text-center">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[#FB7185]">
               Tim B
             </p>
@@ -88,8 +88,8 @@ export function QuickScoreModal({
                   onClick={() => setSelectedA(n)}
                   className={`h-11 rounded-xl font-mono text-sm font-bold tabular-nums transition ${
                     active
-                      ? "bg-[#D4FF00] text-[#0B1220] shadow-md shadow-[#D4FF00]/20"
-                      : "bg-[#1A2842] text-white hover:bg-[#253654]"
+                      ? "bg-[#D4FF00] text-[#070B14] shadow-md shadow-[#D4FF00]/20"
+                      : "bg-[#162033] text-white hover:bg-white/15"
                   }`}
                 >
                   {n}
@@ -103,7 +103,7 @@ export function QuickScoreModal({
           type="button"
           disabled={saving}
           onClick={handleConfirm}
-          className="w-full rounded-xl bg-[#D4FF00] py-3.5 text-sm font-extrabold text-[#0B1220] transition active:scale-[0.98] disabled:opacity-50"
+          className="w-full rounded-xl bg-[#D4FF00] py-3.5 text-sm font-extrabold text-[#070B14] transition active:scale-[0.98] disabled:opacity-50"
         >
           {saving
             ? "Menyimpan..."

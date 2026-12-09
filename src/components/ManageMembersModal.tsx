@@ -228,7 +228,7 @@ export function ManageMembersModal({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={`Cari dari ${players.length} member...`}
-                className="w-full rounded-xl border border-white/10 bg-[#070B14] py-2 pl-9 pr-3 text-xs font-semibold text-white placeholder-[#64748B] focus:border-[#D4FF00] focus:outline-none"
+                className="w-full rounded-xl border border-white/10 bg-[#070B14] py-2 pl-9 pr-3 text-base font-semibold text-white placeholder-[#64748B] focus:border-[#D4FF00] focus:outline-none sm:text-xs"
               />
             </div>
           )}
@@ -265,7 +265,7 @@ export function ManageMembersModal({
                                 handleSaveRename(p.id);
                               }
                             }}
-                            className="flex-1 rounded-lg border border-[#D4FF00]/60 bg-[#0F1624] px-2.5 py-1.5 text-sm font-semibold text-white focus:outline-none"
+                            className="flex-1 rounded-lg border border-[#D4FF00]/60 bg-[#0F1624] px-2.5 py-1.5 text-base font-semibold text-white focus:outline-none sm:text-sm"
                           />
                           <button
                             type="button"

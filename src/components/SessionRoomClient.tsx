@@ -1963,7 +1963,7 @@ function SwapPlayersModal({
                 next[idx] = e.target.value;
                 setSlots(next);
               }}
-              className="w-full rounded-xl border border-white/10 bg-[#070B14] px-3 py-2.5 text-sm font-semibold text-white focus:border-[#D4FF00] focus:outline-none"
+              className="w-full rounded-xl border border-white/10 bg-[#070B14] px-3 py-2.5 text-base font-semibold text-white focus:border-[#D4FF00] focus:outline-none sm:text-sm"
             >
               {activePlayers.map((sp) => (
                 <option key={sp.player_id} value={sp.player_id}>

@@ -551,11 +551,11 @@ export function HomeClient({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Mabar Jumat Malam"
-                className="w-full rounded-xl border border-white/10 bg-[#070B14] px-3.5 py-2.5 text-sm text-white placeholder-[#64748B] focus:border-[#D4FF00] focus:outline-none"
+                className="w-full rounded-xl border border-white/10 bg-[#070B14] px-3.5 py-2.5 text-base text-white placeholder-[#64748B] focus:border-[#D4FF00] focus:outline-none sm:text-sm"
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-3">
               <div>
                 <label className="mb-1.5 flex items-center gap-1 text-xs font-semibold text-[#CBD5E1]">
                   <KeyRound className="h-3.5 w-3.5 text-[#D4FF00]" />
@@ -593,7 +593,7 @@ export function HomeClient({
                 <select
                   value={targetPoints}
                   onChange={(e) => setTargetPoints(Number(e.target.value))}
-                  className="w-full rounded-xl border border-white/10 bg-[#070B14] px-3 py-2.5 font-mono text-sm font-bold text-white focus:border-[#D4FF00] focus:outline-none"
+                  className="h-10 w-full rounded-xl border border-white/10 bg-[#070B14] px-3 font-mono text-base font-bold text-white focus:border-[#D4FF00] focus:outline-none sm:text-sm"
                 >
                   <option value={21}>21 Poin</option>
                   <option value={16}>16 Poin</option>

@@ -88,7 +88,7 @@ export function AdminReopenModal({
               onChange={(e) => setAdminPin(e.target.value)}
               placeholder="Masukkan Master PIN..."
               autoFocus
-              className="w-full rounded-xl border border-white/10 bg-[#070B14] py-2.5 pl-3.5 pr-10 font-mono text-sm text-white placeholder-[#64748B] focus:border-[#D4FF00] focus:outline-none"
+              className="w-full rounded-xl border border-white/10 bg-[#070B14] py-2.5 pl-3.5 pr-10 font-mono text-base text-white placeholder-[#64748B] focus:border-[#D4FF00] focus:outline-none sm:text-sm"
             />
             <button
               type="button"
