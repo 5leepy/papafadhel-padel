@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { Check, Copy, Download, Share2 } from "lucide-react";
 import { toast } from "sonner";
-import { ModalDialog } from "./ModalDialog";
+import { ResponsiveSheet } from "./ui/responsive-sheet";
 
 interface ShareSessionQrModalProps {
   open: boolean;
@@ -100,7 +100,7 @@ export function ShareSessionQrModal({
   };
 
   return (
-    <ModalDialog
+    <ResponsiveSheet
       open={open}
       onClose={onClose}
       title="Bagikan Sesi"
@@ -176,6 +176,6 @@ export function ShareSessionQrModal({
           </button>
         </div>
       </div>
-    </ModalDialog>
+    </ResponsiveSheet>
   );
 }

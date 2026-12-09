@@ -65,6 +65,8 @@ import { QuickScoreModal } from "./QuickScoreModal";
 import { ScoringInfoModal } from "./ScoringInfoModal";
 import { ShareSessionQrModal } from "./ShareSessionQrModal";
 import { AnimatedBottomTabs } from "./ui/animated-tabs";
+import { InputOTP, InputOTPGroup, InputOTPSlot } from "./ui/input-otp";
+import { ResponsiveSheet } from "./ui/responsive-sheet";
 import type {
   Match,
   Player,
@@ -1562,8 +1564,8 @@ export function SessionRoomClient({
         />
       )}
 
-      {/* Session Settings Menu Modal (Hidden Admin & Session Controls) */}
-      <ModalDialog
+      {/* Session Settings Menu Sheet (Hidden Admin & Session Controls) */}
+      <ResponsiveSheet
         open={settingsModalOpen}
         onClose={() => setSettingsModalOpen(false)}
         title="Pengaturan Sesi"
@@ -1641,31 +1643,34 @@ export function SessionRoomClient({
             </button>
           </div>
         </div>
-      </ModalDialog>
+      </ResponsiveSheet>
 
-      {/* PIN Unlock Modal */}
-      <ModalDialog
+      {/* PIN Unlock Sheet */}
+      <ResponsiveSheet
         open={pinModalOpen}
         onClose={() => setPinModalOpen(false)}
         title="Buka Mode Pencatat"
         subtitle="Masukkan PIN 4 digit sesi ini untuk ikut catat skor"
       >
         <form onSubmit={handleUnlockSubmit} className="space-y-4">
-          <div>
-            <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-[#CBD5E1]">
+          <div className="flex flex-col items-center gap-2.5 py-1">
+            <label className="flex items-center gap-1.5 text-xs font-semibold text-[#CBD5E1]">
               <KeyRound className="h-3.5 w-3.5 text-[#D4FF00]" />
-              PIN Sesi
+              PIN Sesi (4 Digit)
             </label>
-            <input
-              type="password"
-              inputMode="numeric"
-              autoFocus
-              required
+            <InputOTP
+              maxLength={4}
               value={pinInput}
-              onChange={(e) => setPinInput(e.target.value)}
-              placeholder="••••"
-              className="w-full rounded-xl border border-white/10 bg-[#070B14] px-4 py-3 text-center font-mono text-2xl font-bold tracking-[0.4em] text-[#D4FF00] focus:border-[#D4FF00] focus:outline-none"
-            />
+              onChange={(val) => setPinInput(val)}
+              autoFocus
+            >
+              <InputOTPGroup>
+                <InputOTPSlot index={0} masked />
+                <InputOTPSlot index={1} masked />
+                <InputOTPSlot index={2} masked />
+                <InputOTPSlot index={3} masked />
+              </InputOTPGroup>
+            </InputOTP>
           </div>
 
           {pinError && (
@@ -1676,13 +1681,13 @@ export function SessionRoomClient({
 
           <button
             type="submit"
-            disabled={verifyingPin}
+            disabled={verifyingPin || pinInput.length < 4}
             className="w-full rounded-xl bg-[#D4FF00] py-3.5 text-sm font-black uppercase tracking-wider text-[#070B14] transition active:scale-[0.98] disabled:opacity-50"
           >
             {verifyingPin ? "Memeriksa..." : "Buka Akses"}
           </button>
         </form>
-      </ModalDialog>
+      </ResponsiveSheet>
 
       {/* End Session Confirmation Modal */}
       <ModalDialog
@@ -1793,7 +1798,7 @@ function SwapPlayersModal({
   ];
 
   return (
-    <ModalDialog
+    <ResponsiveSheet
       open={open}
       onClose={onClose}
       title="Tukar Pemain"
@@ -1838,6 +1843,6 @@ function SwapPlayersModal({
           {saving ? "Menyimpan..." : "Simpan"}
         </button>
       </div>
-    </ModalDialog>
+    </ResponsiveSheet>
   );
 }

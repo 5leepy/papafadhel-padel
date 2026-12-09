@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import NumberFlow from "@number-flow/react";
-import { ModalDialog } from "./ModalDialog";
+import { ResponsiveSheet } from "./ui/responsive-sheet";
 
 interface QuickScoreModalProps {
   open: boolean;
@@ -40,7 +40,7 @@ export function QuickScoreModal({
   };
 
   return (
-    <ModalDialog
+    <ResponsiveSheet
       open={open}
       onClose={onClose}
       title={`Quick Score (${targetPoints} Poin)`}
@@ -110,6 +110,6 @@ export function QuickScoreModal({
             : `Simpan Skor (${selectedA} - ${scoreB}) & Selesai`}
         </button>
       </div>
-    </ModalDialog>
+    </ResponsiveSheet>
   );
 }

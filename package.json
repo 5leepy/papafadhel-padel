@@ -1,6 +1,6 @@
 {
   "name": "papafadhel-padel",
-  "version": "0.2.0",
+  "version": "1.5.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -14,6 +14,7 @@
     "@supabase/supabase-js": "^2.120.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "input-otp": "^1.5.0",
     "lucide-react": "^1.87.0",
     "motion": "^15.0.2",
     "next": "16.5.0",
@@ -21,7 +22,8 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "sonner": "^2.0.8",
-    "tailwind-merge": "^3.7.3"
+    "tailwind-merge": "^3.7.3",
+    "vaul": "^1.1.2"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",

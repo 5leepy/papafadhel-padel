@@ -11,16 +11,17 @@ import {
   Plus,
   RefreshCw,
   Settings2,
-  X,
 } from "lucide-react";
 import { computeAllTimeStandings } from "@/lib/standings";
 import { formatPlayerName } from "@/lib/format";
 import { rpcCreateSession } from "@/lib/supabase";
 import { saveSessionPin } from "@/lib/pin-storage";
 import { ManageMembersModal } from "./ManageMembersModal";
-import { ModalDialog } from "./ModalDialog";
 import { PwaInstallBanner } from "./PwaInstallBanner";
 import { ScoringInfoModal } from "./ScoringInfoModal";
+import { InputOTP, InputOTPGroup, InputOTPSlot } from "./ui/input-otp";
+import { PlayerTagInput } from "./ui/player-tag-input";
+import { ResponsiveSheet } from "./ui/responsive-sheet";
 import type { Match, Player, Session, SessionPlayer } from "@/lib/types";
 
 interface HomeClientProps {
@@ -66,7 +67,6 @@ export function HomeClient({
   const [pin, setPin] = useState("2121");
   const [targetPoints, setTargetPoints] = useState(21);
   const [selectedNames, setSelectedNames] = useState<string[]>([]);
-  const [nameInput, setNameInput] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -119,40 +119,11 @@ export function HomeClient({
     });
   };
 
-  const addNamesFromInput = () => {
-    const parts = nameInput
-      .split(/[,\n]+/)
-      .map((s) => formatPlayerName(s))
-      .filter(Boolean);
-    if (parts.length === 0) return;
-
-    setSelectedNames((prev) => {
-      const next = [...prev];
-      for (const p of parts) {
-        if (!next.some((existing) => existing.toLowerCase() === p.toLowerCase())) {
-          next.push(p);
-        }
-      }
-      return next;
-    });
-    setNameInput("");
-  };
-
   const handleCreateSession = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
 
     const finalNames = selectedNames.map(formatPlayerName).filter(Boolean);
-    if (nameInput.trim()) {
-      for (const part of nameInput
-        .split(/[,\n]+/)
-        .map((s) => formatPlayerName(s))
-        .filter(Boolean)) {
-        if (!finalNames.some((n) => n.toLowerCase() === part.toLowerCase())) {
-          finalNames.push(part);
-        }
-      }
-    }
 
     if (finalNames.length < 4) {
       setErrorMsg("Minimal 4 pemain untuk mulai.");
@@ -160,7 +131,7 @@ export function HomeClient({
     }
 
     if (pin.trim().length < 4) {
-      setErrorMsg("PIN minimal 4 karakter.");
+      setErrorMsg("PIN minimal 4 digit.");
       return;
     }
 
@@ -423,7 +394,7 @@ export function HomeClient({
 
         {/* Subtle Version Footer */}
         <footer className="mt-auto pt-12 text-center font-mono text-[10px] uppercase tracking-[0.24em] text-[#475569]">
-          PAPAFADHEL • v1.3
+          PAPAFADHEL • v1.5
         </footer>
 
         {/* Admin Member Management Modal */}
@@ -444,8 +415,8 @@ export function HomeClient({
           targetPoints={21}
         />
 
-        {/* Create Session Modal */}
-        <ModalDialog
+        {/* Create Session Sheet */}
+        <ResponsiveSheet
           open={createOpen}
           onClose={() => setCreateOpen(false)}
           title="Sesi Baru"
@@ -472,24 +443,27 @@ export function HomeClient({
                   <KeyRound className="h-3.5 w-3.5 text-[#D4FF00]" />
                   PIN Pencatat
                 </label>
-                <div className="flex gap-1.5">
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    required
-                    minLength={4}
-                    maxLength={8}
+                <div className="flex items-center gap-1.5">
+                  <InputOTP
+                    maxLength={4}
                     value={pin}
-                    onChange={(e) => setPin(e.target.value)}
-                    className="w-full rounded-xl border border-white/10 bg-[#070B14] px-3 py-2.5 font-mono text-sm font-bold tracking-widest text-[#D4FF00] focus:border-[#D4FF00] focus:outline-none"
-                  />
+                    onChange={(val) => setPin(val)}
+                    containerClassName="justify-start gap-1"
+                  >
+                    <InputOTPGroup className="gap-1">
+                      <InputOTPSlot index={0} className="h-10 w-8 rounded-lg text-sm" />
+                      <InputOTPSlot index={1} className="h-10 w-8 rounded-lg text-sm" />
+                      <InputOTPSlot index={2} className="h-10 w-8 rounded-lg text-sm" />
+                      <InputOTPSlot index={3} className="h-10 w-8 rounded-lg text-sm" />
+                    </InputOTPGroup>
+                  </InputOTP>
                   <button
                     type="button"
                     onClick={() => setPin(generateRandomPin())}
                     title="Acak PIN"
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#162033] text-[#8B9BB4] hover:text-white"
+                    className="flex h-10 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#162033] text-[#8B9BB4] hover:text-white"
                   >
-                    <RefreshCw className="h-4 w-4" />
+                    <RefreshCw className="h-3.5 w-3.5" />
                   </button>
                 </div>
               </div>
@@ -543,57 +517,17 @@ export function HomeClient({
 
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-[#CBD5E1]">
-                Tambah Pemain (koma / Enter)
+                Daftar Pemain ({selectedNames.length} dipilih • koma / Enter)
               </label>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  autoCapitalize="words"
-                  value={nameInput}
-                  onChange={(e) => setNameInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      addNamesFromInput();
-                    }
-                  }}
-                  placeholder="Fadhel, Budi, Andi, Raka..."
-                  className="flex-1 rounded-xl border border-white/10 bg-[#070B14] px-3.5 py-2.5 text-sm text-white placeholder-[#64748B] focus:border-[#D4FF00] focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={addNamesFromInput}
-                  className="rounded-xl bg-[#162033] px-3.5 text-xs font-bold text-white hover:bg-white/15"
-                >
-                  Tambah
-                </button>
-              </div>
+              <PlayerTagInput
+                value={selectedNames}
+                onChange={(next) =>
+                  setSelectedNames(next.map(formatPlayerName).filter(Boolean))
+                }
+                suggestions={initialPlayers.map((p) => p.name)}
+                placeholder="Fadhel, Budi, Andi, Raka..."
+              />
             </div>
-
-            {selectedNames.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {selectedNames.map((name) => (
-                  <span
-                    key={name}
-                    className="inline-flex items-center gap-1 rounded-lg bg-[#162033] px-2.5 py-1 text-xs font-semibold text-white"
-                  >
-                    {name}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSelectedNames((prev) =>
-                          prev.filter((n) => n !== name)
-                        )
-                      }
-                      aria-label={`Hapus ${name}`}
-                      className="text-[#8B9BB4] hover:text-rose-400"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </span>
-                ))}
-              </div>
-            )}
 
             {errorMsg && (
               <p className="rounded-xl bg-rose-500/15 px-3 py-2 text-xs font-semibold text-rose-300">
@@ -609,7 +543,7 @@ export function HomeClient({
               {submitting ? "Membuat..." : "Mulai Sesi"}
             </button>
           </form>
-        </ModalDialog>
+        </ResponsiveSheet>
       </div>
     </div>
   );
