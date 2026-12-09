@@ -64,6 +64,7 @@ export function ResponsiveSheet({
   return (
     <Drawer.Root
       open={open}
+      repositionInputs={false}
       onOpenChange={(nextOpen) => {
         if (!nextOpen) onClose();
       }}
@@ -72,15 +73,15 @@ export function ResponsiveSheet({
         <Drawer.Overlay className="fixed inset-0 z-50 bg-[#03060C]/80 backdrop-blur-sm" />
         <Drawer.Content
           className={cn(
-            "fixed inset-x-0 bottom-0 z-50 flex max-h-[90dvh] flex-col rounded-t-3xl border-t border-white/12 bg-[#0F1624] text-[#F8FAFC] shadow-2xl outline-none"
+            "fixed inset-x-0 bottom-0 z-50 flex max-h-[85dvh] flex-col rounded-t-3xl border-t border-white/12 bg-[#0F1624] text-[#F8FAFC] shadow-2xl outline-none"
           )}
         >
           {/* Swipe handle */}
-          <div className="flex justify-center pt-3 pb-1">
+          <div className="flex shrink-0 justify-center pt-3 pb-1">
             <div className="h-1.5 w-11 rounded-full bg-white/20" />
           </div>
 
-          <div className="flex items-start justify-between gap-3 border-b border-white/[0.08] px-5 py-3">
+          <div className="flex shrink-0 items-start justify-between gap-3 border-b border-white/[0.08] px-5 py-3">
             <div className="min-w-0">
               <Drawer.Title className="text-base font-extrabold tracking-tight text-white">
                 {title}
@@ -101,7 +102,9 @@ export function ResponsiveSheet({
             </button>
           </div>
 
-          <div className="overflow-y-auto px-5 py-4 pb-safe">{children}</div>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4 pb-safe">
+            {children}
+          </div>
         </Drawer.Content>
       </Drawer.Portal>
     </Drawer.Root>

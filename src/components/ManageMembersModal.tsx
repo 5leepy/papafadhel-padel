@@ -86,6 +86,9 @@ export function ManageMembersModal({
         setErrorMsg("Master PIN Admin salah.");
         return;
       }
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
       setUnlockedPin(adminPin.trim());
       setAdminPin("");
     } catch (err) {
