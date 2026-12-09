@@ -106,6 +106,10 @@ export function SessionRecapHero({
               winnerSide === "A" ? match.team_a_p1 : match.team_b_p1;
             const winP2 =
               winnerSide === "A" ? match.team_a_p2 : match.team_b_p2;
+            const loseP1 =
+              winnerSide === "A" ? match.team_b_p1 : match.team_a_p1;
+            const loseP2 =
+              winnerSide === "A" ? match.team_b_p2 : match.team_a_p2;
             const winScore =
               winnerSide === "A" ? match.score_a : match.score_b;
             const loseScore =
@@ -123,15 +127,25 @@ export function SessionRecapHero({
                     {loseScore}
                   </span>
                 </div>
-                <p className="mt-1 truncate text-xs font-bold text-[#E2E8F0]">
-                  {getPlayerName(winP1)} & {getPlayerName(winP2)}
-                </p>
+                <div className="mt-1.5 grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-xs font-bold">
+                  <span className="truncate text-left text-[#8B9BB4]">
+                    {getPlayerName(loseP1)}/{getPlayerName(loseP2)}
+                  </span>
+                  <span className="rounded-full bg-white/[0.07] px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-[#64748B]">
+                    vs
+                  </span>
+                  <span className="truncate text-right text-white">
+                    {getPlayerName(winP1)}/{getPlayerName(winP2)}
+                  </span>
+                </div>
               </div>
             );
           })()}
 
           {highlights.closestMatch && (() => {
             const { match } = highlights.closestMatch;
+            const aWon = match.score_a > match.score_b;
+            const bWon = match.score_b > match.score_a;
             return (
               <div className="rounded-2xl border border-[#FB7185]/20 bg-[#FB7185]/[0.05] px-3 py-2.5">
                 <div className="flex items-center justify-between gap-2">
@@ -144,11 +158,27 @@ export function SessionRecapHero({
                     {match.score_a}–{match.score_b}
                   </span>
                 </div>
-                <p className="mt-1 truncate text-xs font-bold text-[#E2E8F0]">
-                  {getPlayerName(match.team_a_p1)}/{getPlayerName(match.team_a_p2)}{" "}
-                  <span className="text-[#64748B]">vs</span>{" "}
-                  {getPlayerName(match.team_b_p1)}/{getPlayerName(match.team_b_p2)}
-                </p>
+                <div className="mt-1.5 grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-xs font-bold">
+                  <span
+                    className={`truncate text-left ${
+                      bWon ? "text-[#8B9BB4]" : "text-white"
+                    }`}
+                  >
+                    {getPlayerName(match.team_a_p1)}/
+                    {getPlayerName(match.team_a_p2)}
+                  </span>
+                  <span className="rounded-full bg-white/[0.07] px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-[#64748B]">
+                    vs
+                  </span>
+                  <span
+                    className={`truncate text-right ${
+                      aWon ? "text-[#8B9BB4]" : "text-white"
+                    }`}
+                  >
+                    {getPlayerName(match.team_b_p1)}/
+                    {getPlayerName(match.team_b_p2)}
+                  </span>
+                </div>
               </div>
             );
           })()}
