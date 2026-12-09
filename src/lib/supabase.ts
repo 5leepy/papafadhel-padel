@@ -44,6 +44,8 @@ export function mapRpcError(message?: string): string {
   if (message.includes("TITLE_REQUIRED")) return "Nama sesi tidak boleh kosong.";
   if (message.includes("PLAYER_NAME_EMPTY")) return "Nama pemain tidak boleh kosong.";
   if (message.includes("INVALID_SCORE")) return "Skor tidak valid untuk batas 21 poin.";
+  if (message.includes("SESSION_LOCKED"))
+    return "Sesi sudah terkunci (lewat H+1). Gunakan Master PIN Admin untuk membuka paksa.";
   if (message.includes("SESSION_NOT_FOUND")) return "Sesi tidak ditemukan.";
   if (message.includes("MATCH_NOT_FOUND")) return "Match tidak ditemukan.";
   return message;
@@ -287,6 +289,19 @@ export async function rpcSetSessionStatus(
     p_session_id: sessionId,
     p_pin: pin,
     p_status: status,
+  });
+
+  if (error) throw new Error(mapRpcError(error.message));
+}
+
+export async function rpcAdminReopenSession(
+  sessionId: string,
+  adminPin: string
+): Promise<void> {
+  const supabase = getSupabaseClient();
+  const { error } = await supabase.rpc("admin_reopen_session", {
+    p_session_id: sessionId,
+    p_admin_pin: adminPin,
   });
 
   if (error) throw new Error(mapRpcError(error.message));

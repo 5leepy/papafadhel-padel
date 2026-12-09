@@ -19,6 +19,7 @@ export interface Session {
   target_points: number;
   courts_count: number;
   status: SessionStatus;
+  completed_at: string | null;
   created_at: string;
 }
 

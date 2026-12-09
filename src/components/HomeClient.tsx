@@ -5,14 +5,22 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowUpRight,
+  ChevronDown,
+  ChevronUp,
+  Clock,
   Crown,
   HelpCircle,
   KeyRound,
+  Lock,
   Plus,
   RefreshCw,
   Settings2,
 } from "lucide-react";
-import { computeAllTimeStandings } from "@/lib/standings";
+import {
+  computeAllTimeStandings,
+  computeSessionStandings,
+} from "@/lib/standings";
+import { getSessionLockState } from "@/lib/session-lock";
 import { formatPlayerName } from "@/lib/format";
 import { rpcCreateSession } from "@/lib/supabase";
 import { saveSessionPin } from "@/lib/pin-storage";
@@ -62,6 +70,7 @@ export function HomeClient({
   const [createOpen, setCreateOpen] = useState(false);
   const [manageMembersOpen, setManageMembersOpen] = useState(false);
   const [scoringInfoOpen, setScoringInfoOpen] = useState(false);
+  const [showAllArchives, setShowAllArchives] = useState(false);
 
   // Create session form state
   const [title, setTitle] = useState(generateDefaultTitle);
@@ -109,6 +118,42 @@ export function HomeClient({
     }
     return map;
   }, [initialMatches]);
+
+  const mvpBySession = useMemo(() => {
+    const map = new Map<
+      string,
+      { name: string; avgPoints: number; avatarColor: string }
+    >();
+    const spBySession = new Map<string, SessionPlayer[]>();
+    for (const sp of initialSessionPlayers) {
+      const list = spBySession.get(sp.session_id) ?? [];
+      list.push(sp);
+      spBySession.set(sp.session_id, list);
+    }
+    const matchesBySession = new Map<string, Match[]>();
+    for (const m of initialMatches) {
+      const list = matchesBySession.get(m.session_id) ?? [];
+      list.push(m);
+      matchesBySession.set(m.session_id, list);
+    }
+    const playersMap = new Map(initialPlayers.map((p) => [p.id, p]));
+    for (const s of completedSessions) {
+      const { standings } = computeSessionStandings(
+        spBySession.get(s.id) ?? [],
+        playersMap,
+        matchesBySession.get(s.id) ?? []
+      );
+      const mvp = standings.find((p) => p.isMvp) ?? standings[0];
+      if (mvp && mvp.matchesPlayed > 0) {
+        map.set(s.id, {
+          name: mvp.name,
+          avgPoints: mvp.avgPoints,
+          avatarColor: mvp.avatarColor,
+        });
+      }
+    }
+    return map;
+  }, [completedSessions, initialPlayers, initialSessionPlayers, initialMatches]);
 
   const toggleExistingPlayer = (name: string) => {
     const norm = name.trim().toLowerCase();
@@ -378,40 +423,113 @@ export function HomeClient({
         {/* Past Sessions */}
         {completedSessions.length > 0 && (
           <section className="mt-9">
-            <h2 className="mb-3 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-[#8B9BB4]">
-              Arsip Sesi
-            </h2>
-            <div className="divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0F1624]">
-              {completedSessions.slice(0, 10).map((s) => (
-                <Link
-                  key={s.id}
-                  href={`/s/${s.code}`}
-                  className="flex items-center justify-between gap-3 px-4 py-3.5 transition hover:bg-white/[0.03]"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-bold text-white">
-                      {s.title}
-                    </p>
-                    <p className="mt-0.5 font-mono text-[11px] text-[#64748B]">
-                      {new Intl.DateTimeFormat("id-ID", {
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                      }).format(new Date(s.played_at))}{" "}
-                      • {playerCountBySession.get(s.id) ?? 0}P •{" "}
-                      {matchCountBySession.get(s.id) ?? 0}R
-                    </p>
-                  </div>
-                  <ArrowUpRight className="h-4 w-4 shrink-0 text-[#64748B]" />
-                </Link>
-              ))}
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h2 className="font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-[#8B9BB4]">
+                Arsip Sesi
+              </h2>
+              <span className="font-mono text-[10px] font-semibold text-[#64748B]">
+                {completedSessions.length} SESI
+              </span>
             </div>
+
+            <div className="space-y-2.5">
+              {(showAllArchives
+                ? completedSessions
+                : completedSessions.slice(0, 10)
+              ).map((s) => {
+                const mvp = mvpBySession.get(s.id);
+                const lockState = getSessionLockState(s);
+                const playerCount = playerCountBySession.get(s.id) ?? 0;
+                const roundCount = matchCountBySession.get(s.id) ?? 0;
+
+                return (
+                  <Link
+                    key={s.id}
+                    href={`/s/${s.code}`}
+                    className="group block rounded-2xl border border-white/[0.08] bg-[#0F1624] px-4 py-3.5 transition hover:border-white/20 hover:bg-[#131C2E] active:scale-[0.99]"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <p className="truncate text-sm font-extrabold text-white">
+                            {s.title}
+                          </p>
+                          {lockState.inGracePeriod ? (
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-400/25 bg-amber-400/10 px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-amber-300">
+                              <Clock className="h-2.5 w-2.5" />
+                              Koreksi
+                            </span>
+                          ) : (
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-[#64748B]">
+                              <Lock className="h-2.5 w-2.5" />
+                              Final
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1 font-mono text-[11px] text-[#64748B]">
+                          {new Intl.DateTimeFormat("id-ID", {
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                          }).format(new Date(s.played_at))}{" "}
+                          • {playerCount} Pemain • {roundCount} Ronde
+                        </p>
+                      </div>
+
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/[0.06] bg-white/[0.03] text-[#64748B] transition group-hover:border-white/20 group-hover:text-white">
+                        <ArrowUpRight className="h-4 w-4" />
+                      </div>
+                    </div>
+
+                    {mvp && (
+                      <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-amber-400/15 bg-amber-400/[0.05] px-3 py-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <Crown className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                          <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-300/80">
+                            MVP
+                          </span>
+                          <span className="truncate text-xs font-bold text-white">
+                            {mvp.name}
+                          </span>
+                        </div>
+                        <span className="shrink-0 font-mono text-[11px] font-black tabular-nums text-amber-300">
+                          {mvp.avgPoints.toFixed(1)}{" "}
+                          <span className="text-[9px] font-semibold text-amber-300/70">
+                            AVG
+                          </span>
+                        </span>
+                      </div>
+                    )}
+                  </Link>
+                );
+              })}
+            </div>
+
+            {completedSessions.length > 10 && (
+              <button
+                type="button"
+                onClick={() => setShowAllArchives((prev) => !prev)}
+                className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#0F1624] py-2.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[#8B9BB4] transition hover:border-white/20 hover:text-white"
+              >
+                {showAllArchives ? (
+                  <>
+                    <ChevronUp className="h-3.5 w-3.5" />
+                    Tampilkan Lebih Sedikit
+                  </>
+                ) : (
+                  <>
+                    <ChevronDown className="h-3.5 w-3.5" />
+                    Lihat Semua Arsip ({completedSessions.length})
+                  </>
+                )}
+              </button>
+            )}
           </section>
         )}
 
         {/* Subtle Version Footer */}
         <footer className="mt-auto pt-12 text-center font-mono text-[10px] uppercase tracking-[0.24em] text-[#475569]">
-          PAPAFADHEL • v1.6
+          PAPAFADHEL • v1.7
         </footer>
 
         {/* Admin Member Management Modal */}

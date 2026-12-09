@@ -11,6 +11,7 @@ import {
   Check,
   CheckCircle2,
   ClipboardCopy,
+  Clock,
   Crown,
   Edit3,
   Flag,
@@ -41,6 +42,11 @@ import { computeSessionStandings } from "@/lib/standings";
 import { fireMvpConfetti } from "@/lib/confetti";
 import { formatPlayerName } from "@/lib/format";
 import { getServeState, type TeamSide } from "@/lib/serve";
+import {
+  computeMatchHighlights,
+  formatLockDeadline,
+  getSessionLockState,
+} from "@/lib/session-lock";
 import { playVictoryChime } from "@/lib/sound";
 import { formatWhatsAppRecap } from "@/lib/whatsapp";
 import {
@@ -60,11 +66,13 @@ import {
   getSavedSessionPin,
   saveSessionPin,
 } from "@/lib/pin-storage";
+import { AdminReopenModal } from "./AdminReopenModal";
 import { DeleteSessionModal } from "./DeleteSessionModal";
 import { FullScreenScoreboard } from "./FullScreenScoreboard";
 import { ModalDialog } from "./ModalDialog";
 import { QuickScoreModal } from "./QuickScoreModal";
 import { ScoringInfoModal } from "./ScoringInfoModal";
+import { SessionRecapHero } from "./SessionRecapHero";
 import { ShareSessionQrModal } from "./ShareSessionQrModal";
 import { AnimatedBottomTabs } from "./ui/animated-tabs";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "./ui/input-otp";
@@ -110,7 +118,9 @@ export function SessionRoomClient({
   );
   const [matches, setMatches] = useState<Match[]>(initialMatches);
 
-  const [activeTab, setActiveTab] = useState<TabKey>("court");
+  const [activeTab, setActiveTab] = useState<TabKey>(() =>
+    initialSession.status === "completed" ? "standings" : "court"
+  );
   const [pin, setPin] = useState<string | null>(null);
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [pinInput, setPinInput] = useState("");
@@ -127,6 +137,7 @@ export function SessionRoomClient({
   const [scoringInfoOpen, setScoringInfoOpen] = useState(false);
   const [shareQrOpen, setShareQrOpen] = useState(false);
   const [endSessionModalOpen, setEndSessionModalOpen] = useState(false);
+  const [adminReopenModalOpen, setAdminReopenModalOpen] = useState(false);
   const [deleteSessionModalOpen, setDeleteSessionModalOpen] = useState(false);
 
   const [sortBy, setSortBy] = useState<"avg" | "total">("avg");
@@ -290,9 +301,24 @@ export function SessionRoomClient({
     return allPlayers.filter((p) => !inSession.has(p.id));
   }, [allPlayers, sessionPlayers]);
 
-  const canEdit = Boolean(pin);
+  const lockState = useMemo(() => getSessionLockState(session), [session]);
+  const matchHighlights = useMemo(
+    () => computeMatchHighlights(matches),
+    [matches]
+  );
+  const isCompleted = session.status === "completed";
+  const effectiveTab: TabKey =
+    isCompleted && (activeTab === "court" || activeTab === "players")
+      ? "standings"
+      : activeTab;
+
+  const canEdit = Boolean(pin) && !lockState.isLocked;
 
   const requirePin = (): string | null => {
+    if (lockState.isLocked) {
+      showToast("Sesi sudah terkunci (lewat H+1). Buka paksa lewat menu Admin.");
+      return null;
+    }
     if (pin) return pin;
     setPinError(null);
     setPinModalOpen(true);
@@ -629,8 +655,11 @@ export function SessionRoomClient({
                 </h1>
               </div>
               <p className="font-mono text-[10px] uppercase tracking-wider text-[#64748B]">
-                {session.target_points} PTS • {activePlayers.length} AKTIF •{" "}
-                {completedMatches.length} RONDE
+                {session.target_points} PTS •{" "}
+                {isCompleted
+                  ? `${sessionPlayers.length} PEMAIN`
+                  : `${activePlayers.length} AKTIF`}{" "}
+                • {completedMatches.length} RONDE
               </p>
             </div>
           </div>
@@ -645,34 +674,36 @@ export function SessionRoomClient({
               <QrCode className="h-4 w-4" />
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                if (canEdit) {
-                  showToast("Mode Pencatat aktif");
-                } else {
-                  setPinError(null);
-                  setPinModalOpen(true);
-                }
-              }}
-              className={`flex h-9 items-center gap-1.5 rounded-full px-3 font-mono text-[11px] font-bold transition ${
-                canEdit
-                  ? "border border-[#D4FF00]/35 bg-[#D4FF00]/12 text-[#D4FF00]"
-                  : "border border-white/15 bg-[#0F1624] text-amber-300"
-              }`}
-            >
-              {canEdit ? (
-                <>
-                  <Unlock className="h-3 w-3" />
-                  <span>PENCATAT</span>
-                </>
-              ) : (
-                <>
-                  <Lock className="h-3 w-3" />
-                  <span>PIN</span>
-                </>
-              )}
-            </button>
+            {!isCompleted && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (canEdit) {
+                    showToast("Mode Pencatat aktif");
+                  } else {
+                    setPinError(null);
+                    setPinModalOpen(true);
+                  }
+                }}
+                className={`flex h-9 items-center gap-1.5 rounded-full px-3 font-mono text-[11px] font-bold transition ${
+                  canEdit
+                    ? "border border-[#D4FF00]/35 bg-[#D4FF00]/12 text-[#D4FF00]"
+                    : "border border-white/15 bg-[#0F1624] text-amber-300"
+                }`}
+              >
+                {canEdit ? (
+                  <>
+                    <Unlock className="h-3 w-3" />
+                    <span>PENCATAT</span>
+                  </>
+                ) : (
+                  <>
+                    <Lock className="h-3 w-3" />
+                    <span>PIN</span>
+                  </>
+                )}
+              </button>
+            )}
 
             <button
               type="button"
@@ -689,7 +720,7 @@ export function SessionRoomClient({
       {/* Main Content */}
       <main className="flex-1 px-4 pt-5">
         {/* ================= TAB 1: COURT ================= */}
-        {activeTab === "court" && (
+        {effectiveTab === "court" && (
           <div className="space-y-4">
             {session.status === "completed" && (
               <div className="flex items-center justify-between rounded-2xl border border-white/10 bg-[#0F1624] px-4 py-3.5">
@@ -1078,8 +1109,22 @@ export function SessionRoomClient({
         )}
 
         {/* ================= TAB 2: KLASEMEN ================= */}
-        {activeTab === "standings" && (
+        {effectiveTab === "standings" && (
           <div className="space-y-4">
+            {/* Completed Session Recap Hero */}
+            {isCompleted && (
+              <SessionRecapHero
+                playedAt={session.played_at}
+                targetPoints={session.target_points}
+                totalPlayers={sessionPlayers.length}
+                completedRounds={completedMatches.length}
+                lockState={lockState}
+                highlights={matchHighlights}
+                getPlayerName={getPlayerName}
+                onCopyWhatsApp={handleCopyWhatsAppRecap}
+                onOpenShareQr={() => setShareQrOpen(true)}
+              />
+            )}
             {/* MVP Strip */}
             {(() => {
               const mvp = standings.find((s) => s.isMvp);
@@ -1242,20 +1287,22 @@ export function SessionRoomClient({
               </div>
             </div>
 
-            {/* Copy WhatsApp Recap */}
-            <button
-              type="button"
-              onClick={handleCopyWhatsAppRecap}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#25D366] py-3.5 text-sm font-black tracking-wide text-[#062413] transition hover:brightness-105 active:scale-[0.98]"
-            >
-              <ClipboardCopy className="h-4 w-4" />
-              Copy Rekap WhatsApp
-            </button>
+            {/* Copy WhatsApp Recap (shown on bottom only for live sessions; completed sessions have it in Recap Hero) */}
+            {!isCompleted && (
+              <button
+                type="button"
+                onClick={handleCopyWhatsAppRecap}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#25D366] py-3.5 text-sm font-black tracking-wide text-[#062413] transition hover:brightness-105 active:scale-[0.98]"
+              >
+                <ClipboardCopy className="h-4 w-4" />
+                Copy Rekap WhatsApp
+              </button>
+            )}
           </div>
         )}
 
         {/* ================= TAB 3: PEMAIN ================= */}
-        {activeTab === "players" && (
+        {effectiveTab === "players" && (
           <div className="space-y-4">
             {/* Add Late Joiner */}
             <div className="rounded-2xl border border-white/[0.08] bg-[#0F1624] p-4">
@@ -1381,7 +1428,7 @@ export function SessionRoomClient({
         )}
 
         {/* ================= TAB 4: RIWAYAT ================= */}
-        {activeTab === "history" && (
+        {effectiveTab === "history" && (
           <div className="space-y-2.5">
             {completedMatches.length === 0 ? (
               <div className="rounded-2xl border border-white/[0.06] bg-[#0F1624]/60 p-8 text-center text-xs text-[#64748B]">
@@ -1397,28 +1444,30 @@ export function SessionRoomClient({
                     <span className="font-mono text-[11px] font-bold text-[#64748B]">
                       R{String(m.round_number).padStart(2, "0")}
                     </span>
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!requirePin()) return;
-                          setEditingHistoryMatch(m);
-                        }}
-                        aria-label={`Edit skor ronde ${m.round_number}`}
-                        className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/[0.06] text-[#8B9BB4] hover:text-white"
-                      >
-                        <Edit3 className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyAction === `del-${m.id}`}
-                        onClick={() => handleDeleteMatch(m.id)}
-                        aria-label={`Hapus ronde ${m.round_number}`}
-                        className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/[0.06] text-[#8B9BB4] hover:text-rose-400"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
+                    {!lockState.isLocked && (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!requirePin()) return;
+                            setEditingHistoryMatch(m);
+                          }}
+                          aria-label={`Edit skor ronde ${m.round_number}`}
+                          className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/[0.06] text-[#8B9BB4] hover:text-white"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyAction === `del-${m.id}`}
+                          onClick={() => handleDeleteMatch(m.id)}
+                          aria-label={`Hapus ronde ${m.round_number}`}
+                          className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/[0.06] text-[#8B9BB4] hover:text-rose-400"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
@@ -1459,15 +1508,20 @@ export function SessionRoomClient({
 
       {/* Animated Bottom Navigation */}
       <AnimatedBottomTabs
-        activeKey={activeTab}
+        activeKey={effectiveTab}
         onChange={setActiveTab}
         items={
-          [
-            { key: "court", label: "Court", icon: Play },
-            { key: "standings", label: "Klasemen", icon: Trophy },
-            { key: "players", label: "Pemain", icon: Users },
-            { key: "history", label: "Riwayat", icon: History },
-          ] as const
+          isCompleted
+            ? ([
+                { key: "standings", label: "Klasemen", icon: Trophy },
+                { key: "history", label: "Riwayat", icon: History },
+              ] as const)
+            : ([
+                { key: "court", label: "Court", icon: Play },
+                { key: "standings", label: "Klasemen", icon: Trophy },
+                { key: "players", label: "Pemain", icon: Users },
+                { key: "history", label: "Riwayat", icon: History },
+              ] as const)
         }
       />
 
@@ -1616,7 +1670,20 @@ export function SessionRoomClient({
             </span>
           </button>
 
-          {canEdit && (
+          {lockState.inGracePeriod && (
+            <div className="flex items-center gap-2 rounded-xl border border-amber-400/20 bg-amber-400/[0.07] px-3.5 py-2.5 text-xs text-amber-200">
+              <Clock className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+              <span>
+                Masa koreksi H+1{" "}
+                {lockState.lockDeadline
+                  ? `s/d ${formatLockDeadline(lockState.lockDeadline)}`
+                  : "aktif"}
+                . Setelahnya sesi terkunci otomatis.
+              </span>
+            </div>
+          )}
+
+          {canEdit && !lockState.isLocked && (
             <button
               type="button"
               onClick={() => {
@@ -1634,32 +1701,47 @@ export function SessionRoomClient({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => {
-              setSettingsModalOpen(false);
-              if (!requirePin()) return;
-              if (session.status === "active") {
-                setEndSessionModalOpen(true);
-              } else {
-                handleToggleSessionStatus();
-              }
-            }}
-            className="flex w-full items-center justify-between rounded-xl border border-white/[0.08] bg-[#070B14] px-4 py-3 text-left text-sm font-bold text-amber-300 transition hover:border-amber-400/30"
-          >
-            <span className="flex items-center gap-2.5">
-              <Flag className="h-4 w-4" />
-              {session.status === "active"
-                ? "Akhiri Sesi & Catat MVP"
-                : "Buka Kembali Sesi"}
-            </span>
-          </button>
+          {!lockState.isLocked && (
+            <button
+              type="button"
+              onClick={() => {
+                setSettingsModalOpen(false);
+                if (!requirePin()) return;
+                if (session.status === "active") {
+                  setEndSessionModalOpen(true);
+                } else {
+                  handleToggleSessionStatus();
+                }
+              }}
+              className="flex w-full items-center justify-between rounded-xl border border-white/[0.08] bg-[#070B14] px-4 py-3 text-left text-sm font-bold text-amber-300 transition hover:border-amber-400/30"
+            >
+              <span className="flex items-center gap-2.5">
+                <Flag className="h-4 w-4" />
+                {session.status === "active"
+                  ? "Akhiri Sesi & Catat MVP"
+                  : "Buka Kembali Sesi (PIN Sesi)"}
+              </span>
+            </button>
+          )}
 
           {/* Subtle Admin Danger Zone */}
-          <div className="pt-3 border-t border-white/[0.06]">
-            <p className="mb-2 font-mono text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
+          <div className="space-y-2 border-t border-white/[0.06] pt-3">
+            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
               Admin
             </p>
+            {lockState.isLocked && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSettingsModalOpen(false);
+                  setAdminReopenModalOpen(true);
+                }}
+                className="flex w-full items-center gap-2.5 rounded-xl border border-amber-400/25 bg-amber-400/[0.07] px-4 py-3 text-left text-xs font-bold text-amber-300 transition hover:border-amber-400/45 hover:bg-amber-400/15"
+              >
+                <Unlock className="h-4 w-4" />
+                Buka Paksa Sesi (Master PIN)
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -1782,6 +1864,18 @@ export function SessionRoomClient({
         onClose={() => setScoringInfoOpen(false)}
         targetPoints={session.target_points}
         minMatchesForMvp={minMatchesForMvp}
+      />
+
+      {/* Admin Force-Reopen Modal (Master PIN escape hatch for locked sessions) */}
+      <AdminReopenModal
+        open={adminReopenModalOpen}
+        onClose={() => setAdminReopenModalOpen(false)}
+        sessionId={session.id}
+        sessionTitle={session.title}
+        onReopened={async () => {
+          await refreshSession();
+          setActiveTab("court");
+        }}
       />
 
       {/* Delete Session Confirmation Modal (Master PIN Admin) */}

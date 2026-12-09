@@ -261,6 +261,7 @@ describe("Standings (Avg Points + MVP Threshold) & WhatsApp Recap", () => {
       target_points: 21,
       courts_count: 1,
       status: "active",
+      completed_at: null,
       created_at: "",
     };
     const recap = formatWhatsAppRecap({
