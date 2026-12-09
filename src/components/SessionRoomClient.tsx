@@ -38,8 +38,10 @@ import {
   lineupSignature,
 } from "@/lib/americano";
 import { computeSessionStandings } from "@/lib/standings";
+import { fireMvpConfetti } from "@/lib/confetti";
 import { formatPlayerName } from "@/lib/format";
 import { getServeState, type TeamSide } from "@/lib/serve";
+import { playVictoryChime } from "@/lib/sound";
 import { formatWhatsAppRecap } from "@/lib/whatsapp";
 import {
   fetchSessionBundleByCode,
@@ -66,6 +68,7 @@ import { ScoringInfoModal } from "./ScoringInfoModal";
 import { ShareSessionQrModal } from "./ShareSessionQrModal";
 import { AnimatedBottomTabs } from "./ui/animated-tabs";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "./ui/input-otp";
+import { LeaderboardPodium } from "./ui/leaderboard-podium";
 import { ResponsiveSheet } from "./ui/responsive-sheet";
 import type {
   Match,
@@ -544,8 +547,13 @@ export function SessionRoomClient({
       setEndSessionModalOpen(false);
       setSettingsModalOpen(false);
       await refreshSession();
+      if (nextStatus === "completed") {
+        setActiveTab("standings");
+        fireMvpConfetti();
+        playVictoryChime();
+      }
       showToast(
-        nextStatus === "completed" ? "Sesi selesai" : "Sesi dibuka kembali"
+        nextStatus === "completed" ? "Sesi selesai • MVP tercatat!" : "Sesi dibuka kembali"
       );
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Gagal ubah status sesi");
@@ -1142,6 +1150,28 @@ export function SessionRoomClient({
               </div>
             </div>
 
+            {/* Top 3 Podium */}
+            {(() => {
+              const ranked = displayedStandings.filter((s) => s.matchesPlayed > 0);
+              if (ranked.length < 3) return null;
+              return (
+                <LeaderboardPodium
+                  entries={ranked.slice(0, 3).map((s) => ({
+                    id: s.playerId,
+                    name: s.name,
+                    avatarColor: s.avatarColor,
+                    primaryValue:
+                      sortBy === "avg"
+                        ? s.avgPoints.toFixed(1)
+                        : String(s.pointsFor),
+                    primaryLabel: sortBy === "avg" ? "AVG" : "PTS",
+                    subLabel: `${s.wins}W–${s.losses}L • ${s.matchesPlayed}GP`,
+                    badgeText: s.isMvp ? "MVP" : undefined,
+                  }))}
+                />
+              );
+            })()}
+
             {/* Standings Table */}
             <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0F1624]">
               <div className="grid grid-cols-[2.25rem_1fr_3.3rem_3rem_3.2rem_2.4rem] items-center border-b border-white/[0.06] px-3.5 py-2.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
@@ -1697,6 +1727,34 @@ export function SessionRoomClient({
         subtitle="MVP sesi dicatat otomatis ke Leaderboard All-Time"
       >
         <div className="space-y-4">
+          {(() => {
+            const mvp = standings.find((s) => s.isMvp);
+            if (!mvp) return null;
+            return (
+              <div className="flex items-center justify-between rounded-xl border border-[#D4FF00]/30 bg-[#D4FF00]/[0.07] px-4 py-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#D4FF00] text-[#070B14]">
+                    <Crown className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#D4FF00]">
+                      Calon MVP Sesi
+                    </p>
+                    <p className="text-sm font-black text-white">{mvp.name}</p>
+                  </div>
+                </div>
+                <div className="text-right font-mono">
+                  <p className="text-lg font-black text-[#D4FF00]">
+                    {mvp.avgPoints.toFixed(1)}
+                  </p>
+                  <p className="text-[10px] text-[#8B9BB4]">
+                    {mvp.wins}W–{mvp.losses}L
+                  </p>
+                </div>
+              </div>
+            );
+          })()}
+
           <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"

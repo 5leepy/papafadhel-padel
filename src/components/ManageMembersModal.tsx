@@ -1,11 +1,15 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
 import {
   Check,
   Edit3,
+  Eye,
+  EyeOff,
   GitMerge,
   KeyRound,
+  Search,
   Trash2,
   X,
 } from "lucide-react";
@@ -15,7 +19,7 @@ import {
   rpcRenameOrMergePlayer,
   rpcVerifyAdminPin,
 } from "@/lib/supabase";
-import { ModalDialog } from "./ModalDialog";
+import { ResponsiveSheet } from "./ui/responsive-sheet";
 import type { Match, Player } from "@/lib/types";
 
 interface ManageMembersModalProps {
@@ -34,14 +38,15 @@ export function ManageMembersModal({
   onUpdated,
 }: ManageMembersModalProps) {
   const [adminPin, setAdminPin] = useState("");
+  const [showPin, setShowPin] = useState(false);
   const [unlockedPin, setUnlockedPin] = useState<string | null>(null);
   const [verifying, setVerifying] = useState(false);
 
+  const [searchQuery, setSearchQuery] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   // Count matches played per player so we know who can be safely deleted (0 GP)
   const matchCounts = useMemo(() => {
@@ -54,13 +59,20 @@ export function ManageMembersModal({
     return map;
   }, [matches]);
 
+  const filteredPlayers = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return players;
+    return players.filter((p) => p.name.toLowerCase().includes(q));
+  }, [players, searchQuery]);
+
   const handleClose = () => {
     setAdminPin("");
+    setShowPin(false);
     setUnlockedPin(null);
+    setSearchQuery("");
     setEditingId(null);
     setEditValue("");
     setErrorMsg(null);
-    setStatusMsg(null);
     onClose();
   };
 
@@ -104,7 +116,6 @@ export function ManageMembersModal({
     }
 
     setErrorMsg(null);
-    setStatusMsg(null);
     setBusyId(playerId);
     try {
       const res = await rpcRenameOrMergePlayer({
@@ -114,7 +125,7 @@ export function ManageMembersModal({
       });
       setEditingId(null);
       setEditValue("");
-      setStatusMsg(
+      toast.success(
         res.action === "merged"
           ? `Riwayat digabung ke "${res.name}"`
           : `Nama diubah jadi "${res.name}"`
@@ -130,11 +141,10 @@ export function ManageMembersModal({
   const handleDeleteUnused = async (player: Player) => {
     if (!unlockedPin) return;
     setErrorMsg(null);
-    setStatusMsg(null);
     setBusyId(player.id);
     try {
       await rpcDeleteUnusedPlayer(player.id, unlockedPin);
-      setStatusMsg(`"${player.name}" dihapus`);
+      toast.success(`"${player.name}" dihapus`);
       onUpdated();
     } catch (err) {
       setErrorMsg(
@@ -146,7 +156,7 @@ export function ManageMembersModal({
   };
 
   return (
-    <ModalDialog
+    <ResponsiveSheet
       open={open}
       onClose={handleClose}
       title="Kelola Member (Admin)"
@@ -163,16 +173,26 @@ export function ManageMembersModal({
               <KeyRound className="h-3.5 w-3.5 text-[#D4FF00]" />
               Master PIN Admin
             </label>
-            <input
-              type="password"
-              inputMode="numeric"
-              autoFocus
-              required
-              value={adminPin}
-              onChange={(e) => setAdminPin(e.target.value)}
-              placeholder="••••••"
-              className="w-full rounded-xl border border-white/10 bg-[#070B14] px-4 py-3 text-center font-mono text-xl font-bold tracking-[0.35em] text-[#D4FF00] focus:border-[#D4FF00] focus:outline-none"
-            />
+            <div className="relative">
+              <input
+                type={showPin ? "text" : "password"}
+                inputMode="numeric"
+                autoFocus
+                required
+                value={adminPin}
+                onChange={(e) => setAdminPin(e.target.value)}
+                placeholder="••••••"
+                className="w-full rounded-xl border border-white/10 bg-[#070B14] px-11 py-3 text-center font-mono text-xl font-bold tracking-[0.35em] text-[#D4FF00] focus:border-[#D4FF00] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPin((v) => !v)}
+                aria-label={showPin ? "Sembunyikan PIN" : "Tampilkan PIN"}
+                className="absolute right-2.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-[#8B9BB4] transition hover:text-white"
+              >
+                {showPin ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
 
           {errorMsg && (
@@ -191,25 +211,34 @@ export function ManageMembersModal({
         </form>
       ) : (
         <div className="space-y-3">
-          {statusMsg && (
-            <p className="rounded-xl bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-300">
-              {statusMsg}
-            </p>
-          )}
-
           {errorMsg && (
             <p className="rounded-xl bg-rose-500/15 px-3 py-2 text-xs font-semibold text-rose-300">
               {errorMsg}
             </p>
           )}
 
-          {players.length === 0 ? (
+          {players.length > 6 && (
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={`Cari dari ${players.length} member...`}
+                className="w-full rounded-xl border border-white/10 bg-[#070B14] py-2 pl-9 pr-3 text-xs font-semibold text-white placeholder-[#64748B] focus:border-[#D4FF00] focus:outline-none"
+              />
+            </div>
+          )}
+
+          {filteredPlayers.length === 0 ? (
             <p className="py-6 text-center text-xs text-[#64748B]">
-              Belum ada member terdaftar.
+              {players.length === 0
+                ? "Belum ada member terdaftar."
+                : "Tidak ada member yang cocok."}
             </p>
           ) : (
             <div className="divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/[0.08] bg-[#070B14]">
-              {players.map((p) => {
+              {filteredPlayers.map((p) => {
                 const gp = matchCounts.get(p.id) ?? 0;
                 const isEditing = editingId === p.id;
                 const mergeTarget = isEditing
@@ -291,7 +320,6 @@ export function ManageMembersModal({
                             type="button"
                             onClick={() => {
                               setErrorMsg(null);
-                              setStatusMsg(null);
                               setEditingId(p.id);
                               setEditValue(p.name);
                             }}
@@ -322,6 +350,6 @@ export function ManageMembersModal({
           )}
         </div>
       )}
-    </ModalDialog>
+    </ResponsiveSheet>
   );
 }

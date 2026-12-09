@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { KeyRound, ShieldAlert, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { Eye, EyeOff, KeyRound, ShieldAlert, Trash2 } from "lucide-react";
 import { rpcDeleteSession, rpcUpdateAdminPin } from "@/lib/supabase";
 import { clearSessionPin } from "@/lib/pin-storage";
 import { ModalDialog } from "./ModalDialog";
@@ -22,6 +23,7 @@ export function DeleteSessionModal({
   onDeleted,
 }: DeleteSessionModalProps) {
   const [adminPin, setAdminPin] = useState("");
+  const [showPin, setShowPin] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -30,15 +32,14 @@ export function DeleteSessionModal({
   const [currentPin, setCurrentPin] = useState("");
   const [newPin, setNewPin] = useState("");
   const [updatingPin, setUpdatingPin] = useState(false);
-  const [pinChangedMsg, setPinChangedMsg] = useState<string | null>(null);
 
   const resetAndClose = () => {
     setAdminPin("");
+    setShowPin(false);
     setErrorMsg(null);
     setShowChangePin(false);
     setCurrentPin("");
     setNewPin("");
-    setPinChangedMsg(null);
     onClose();
   };
 
@@ -49,6 +50,7 @@ export function DeleteSessionModal({
     try {
       await rpcDeleteSession(sessionId, adminPin.trim());
       clearSessionPin(sessionId);
+      toast.success("Sesi dihapus permanen");
       resetAndClose();
       onDeleted();
     } catch (err) {
@@ -63,14 +65,13 @@ export function DeleteSessionModal({
   const handleUpdateAdminPin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
-    setPinChangedMsg(null);
     setUpdatingPin(true);
     try {
       await rpcUpdateAdminPin(currentPin.trim(), newPin.trim());
       setCurrentPin("");
       setNewPin("");
       setShowChangePin(false);
-      setPinChangedMsg("Master PIN Admin berhasil diperbarui!");
+      toast.success("Master PIN Admin diperbarui");
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Gagal mengganti Master PIN."
@@ -106,22 +107,26 @@ export function DeleteSessionModal({
                 <KeyRound className="h-3.5 w-3.5 text-rose-400" />
                 Master PIN Admin
               </label>
-              <input
-                type="password"
-                inputMode="numeric"
-                required
-                value={adminPin}
-                onChange={(e) => setAdminPin(e.target.value)}
-                placeholder="Masukkan Master PIN Admin"
-                className="w-full rounded-xl border border-[#253654] bg-[#0B1220] px-4 py-3 text-center font-mono text-lg font-bold tracking-[0.3em] text-white placeholder:text-xs placeholder:tracking-normal placeholder:text-[#64748B] focus:border-rose-400 focus:outline-none"
-              />
+              <div className="relative">
+                <input
+                  type={showPin ? "text" : "password"}
+                  inputMode="numeric"
+                  required
+                  value={adminPin}
+                  onChange={(e) => setAdminPin(e.target.value)}
+                  placeholder="Masukkan Master PIN Admin"
+                  className="w-full rounded-xl border border-white/10 bg-[#070B14] px-11 py-3 text-center font-mono text-lg font-bold tracking-[0.3em] text-white placeholder:text-xs placeholder:tracking-normal placeholder:text-[#64748B] focus:border-rose-400 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPin((v) => !v)}
+                  aria-label={showPin ? "Sembunyikan PIN" : "Tampilkan PIN"}
+                  className="absolute right-2.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-[#8B9BB4] transition hover:text-white"
+                >
+                  {showPin ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
             </div>
-
-            {pinChangedMsg && (
-              <p className="rounded-xl bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-300">
-                {pinChangedMsg}
-              </p>
-            )}
 
             {errorMsg && (
               <p className="rounded-xl bg-rose-500/15 px-3 py-2 text-xs font-semibold text-rose-300">
@@ -134,7 +139,7 @@ export function DeleteSessionModal({
                 type="button"
                 autoFocus
                 onClick={resetAndClose}
-                className="rounded-xl border border-[#253654] bg-[#1A2842] py-3 text-xs font-bold text-white"
+                className="rounded-xl border border-white/10 bg-[#162033] py-3 text-xs font-bold text-white transition hover:bg-white/15"
               >
                 Batal
               </button>
@@ -153,10 +158,9 @@ export function DeleteSessionModal({
                 type="button"
                 onClick={() => {
                   setErrorMsg(null);
-                  setPinChangedMsg(null);
                   setShowChangePin(true);
                 }}
-                className="text-[11px] font-semibold text-[#94A3B8] underline underline-offset-2 hover:text-white"
+                className="text-[11px] font-semibold text-[#8B9BB4] underline underline-offset-2 hover:text-white"
               >
                 Ganti Master PIN Admin
               </button>
@@ -169,13 +173,13 @@ export function DeleteSessionModal({
                 Master PIN Lama
               </label>
               <input
-                type="password"
+                type={showPin ? "text" : "password"}
                 inputMode="numeric"
                 required
                 value={currentPin}
                 onChange={(e) => setCurrentPin(e.target.value)}
                 placeholder="PIN Admin sekarang"
-                className="w-full rounded-xl border border-[#253654] bg-[#0B1220] px-3.5 py-2.5 font-mono text-sm text-white focus:border-[#D4FF00] focus:outline-none"
+                className="w-full rounded-xl border border-white/10 bg-[#070B14] px-3.5 py-2.5 font-mono text-sm text-white focus:border-[#D4FF00] focus:outline-none"
               />
             </div>
 
@@ -184,7 +188,7 @@ export function DeleteSessionModal({
                 Master PIN Baru (4–12 karakter)
               </label>
               <input
-                type="password"
+                type={showPin ? "text" : "password"}
                 inputMode="numeric"
                 required
                 minLength={4}
@@ -192,7 +196,7 @@ export function DeleteSessionModal({
                 value={newPin}
                 onChange={(e) => setNewPin(e.target.value)}
                 placeholder="PIN Admin baru rahasia"
-                className="w-full rounded-xl border border-[#253654] bg-[#0B1220] px-3.5 py-2.5 font-mono text-sm text-white focus:border-[#D4FF00] focus:outline-none"
+                className="w-full rounded-xl border border-white/10 bg-[#070B14] px-3.5 py-2.5 font-mono text-sm text-white focus:border-[#D4FF00] focus:outline-none"
               />
             </div>
 
@@ -209,14 +213,14 @@ export function DeleteSessionModal({
                   setErrorMsg(null);
                   setShowChangePin(false);
                 }}
-                className="rounded-xl border border-[#253654] bg-[#1A2842] py-2.5 text-xs font-bold text-white"
+                className="rounded-xl border border-white/10 bg-[#162033] py-2.5 text-xs font-bold text-white transition hover:bg-white/15"
               >
                 Kembali
               </button>
               <button
                 type="submit"
                 disabled={updatingPin}
-                className="rounded-xl bg-[#D4FF00] py-2.5 text-xs font-extrabold text-[#0B1220] disabled:opacity-40"
+                className="rounded-xl bg-[#D4FF00] py-2.5 text-xs font-black text-[#070B14] disabled:opacity-40"
               >
                 {updatingPin ? "Menyimpan..." : "Simpan PIN Baru"}
               </button>

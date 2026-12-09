@@ -67,13 +67,13 @@ export function ModalDialog({
         }
         pressedOutsideRef.current = false;
       }}
-      className={`m-auto w-[calc(100%-2rem)] ${maxWidthClass} rounded-2xl border border-white/10 bg-[#0F1624] p-0 text-[#F8FAFC] shadow-2xl open:flex open:flex-col max-h-[88dvh]`}
+      className={`m-auto w-[calc(100%-2rem)] ${maxWidthClass} rounded-2xl border border-white/10 bg-[#0F1624] p-0 text-[#F8FAFC] shadow-2xl open:flex open:flex-col open:animate-in open:fade-in-0 open:zoom-in-95 duration-150 max-h-[88dvh]`}
     >
       <div className="flex items-start justify-between gap-3 border-b border-white/[0.08] px-5 py-4">
         <div>
-          <h1 id={titleId} className="text-base font-extrabold tracking-tight text-white">
+          <h2 id={titleId} className="text-base font-extrabold tracking-tight text-white">
             {title}
-          </h1>
+          </h2>
           {subtitle && (
             <p className="mt-0.5 text-xs text-[#8B9BB4]">{subtitle}</p>
           )}

@@ -20,6 +20,7 @@ import { ManageMembersModal } from "./ManageMembersModal";
 import { PwaInstallBanner } from "./PwaInstallBanner";
 import { ScoringInfoModal } from "./ScoringInfoModal";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "./ui/input-otp";
+import { LeaderboardPodium } from "./ui/leaderboard-podium";
 import { PlayerTagInput } from "./ui/player-tag-input";
 import { ResponsiveSheet } from "./ui/responsive-sheet";
 import type { Match, Player, Session, SessionPlayer } from "@/lib/types";
@@ -294,7 +295,22 @@ export function HomeClient({
               Belum ada rekor pertandingan.
             </div>
           ) : (
-            <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0F1624]">
+            <div className="space-y-3">
+              {hallOfFame.length >= 3 && (
+                <LeaderboardPodium
+                  entries={hallOfFame.slice(0, 3).map((p) => ({
+                    id: p.playerId,
+                    name: p.name,
+                    avatarColor: p.avatarColor,
+                    primaryValue: p.avgPoints.toFixed(1),
+                    primaryLabel: "AVG",
+                    subLabel: `${p.winRate.toFixed(0)}% WIN • ${p.matchesPlayed}GP`,
+                    badgeText: p.mvpCount > 0 ? `${p.mvpCount}× MVP` : undefined,
+                  }))}
+                />
+              )}
+
+              <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0F1624]">
               <div className="grid grid-cols-[2.5rem_1fr_3.75rem_3.5rem_3rem] items-center border-b border-white/[0.06] px-4 py-2.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
                 <span>RK</span>
                 <span>PLAYER</span>
@@ -355,6 +371,7 @@ export function HomeClient({
                 })}
               </div>
             </div>
+            </div>
           )}
         </section>
 
@@ -394,7 +411,7 @@ export function HomeClient({
 
         {/* Subtle Version Footer */}
         <footer className="mt-auto pt-12 text-center font-mono text-[10px] uppercase tracking-[0.24em] text-[#475569]">
-          PAPAFADHEL • v1.5
+          PAPAFADHEL • v1.6
         </footer>
 
         {/* Admin Member Management Modal */}

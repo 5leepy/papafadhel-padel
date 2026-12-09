@@ -12,9 +12,17 @@ import {
   RotateCcw,
   SlidersHorizontal,
   Smartphone,
+  Volume2,
+  VolumeX,
   X,
 } from "lucide-react";
 import { getServeState, type TeamSide } from "@/lib/serve";
+import {
+  getSoundMuted,
+  playScoreSound,
+  playServeSwitchSound,
+  setSoundMuted,
+} from "@/lib/sound";
 
 interface FullScreenScoreboardProps {
   roundNumber: number;
@@ -57,8 +65,12 @@ export function FullScreenScoreboard({
 }: FullScreenScoreboardProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const prevTotalRef = useRef<number>(scoreA + scoreB);
+  const feedbackCounterRef = useRef<number>(0);
   const [layoutMode, setLayoutMode] = useState<LayoutMode>("auto");
   const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
+  const [soundMuted, setSoundMutedState] = useState<boolean>(() =>
+    getSoundMuted()
+  );
   const [switchBannerTeam, setSwitchBannerTeam] = useState<TeamSide | null>(
     null
   );
@@ -90,6 +102,7 @@ export function FullScreenScoreboard({
 
     if (totalPoints > prev && serve.isSwitchPoint) {
       setSwitchBannerTeam(serve.servingTeam);
+      playServeSwitchSound();
       if (typeof navigator !== "undefined" && "vibrate" in navigator) {
         navigator.vibrate([25, 45, 25]);
       }
@@ -149,10 +162,20 @@ export function FullScreenScoreboard({
   };
 
   const triggerFeedback = (team: TeamSide, delta: 1 | -1) => {
-    setFeedback({ team, delta, key: Date.now() });
+    feedbackCounterRef.current += 1;
+    setFeedback({ team, delta, key: feedbackCounterRef.current });
+    playScoreSound(team, delta);
     if (typeof navigator !== "undefined" && "vibrate" in navigator) {
       navigator.vibrate(delta === 1 ? 15 : [10, 25, 10]);
     }
+  };
+
+  const toggleSoundMute = () => {
+    setSoundMutedState((prev) => {
+      const next = !prev;
+      setSoundMuted(next);
+      return next;
+    });
   };
 
   const applyDelta = (team: TeamSide, delta: 1 | -1) => {
@@ -475,6 +498,24 @@ export function FullScreenScoreboard({
           >
             <Smartphone className="h-3.5 w-3.5" />
             <span>{layoutLabel}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleSoundMute}
+            title={soundMuted ? "Aktifkan suara skor" : "Bisukan suara skor"}
+            aria-label={soundMuted ? "Aktifkan suara skor" : "Bisukan suara skor"}
+            className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${
+              soundMuted
+                ? "bg-white/5 text-white/40 hover:bg-white/15 hover:text-white/80"
+                : "bg-white/10 text-[#D4FF00] hover:bg-white/20"
+            }`}
+          >
+            {soundMuted ? (
+              <VolumeX className="h-4 w-4" />
+            ) : (
+              <Volume2 className="h-4 w-4" />
+            )}
           </button>
 
           <button

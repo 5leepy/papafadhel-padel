@@ -1,7 +1,7 @@
 "use client";
 
 import { Crown } from "lucide-react";
-import { ModalDialog } from "./ModalDialog";
+import { ResponsiveSheet } from "./ui/responsive-sheet";
 
 interface ScoringInfoModalProps {
   open: boolean;
@@ -19,7 +19,7 @@ export function ScoringInfoModal({
   const serveEvery = targetPoints === 21 ? 5 : targetPoints % 4 === 0 ? 4 : 5;
 
   return (
-    <ModalDialog
+    <ResponsiveSheet
       open={open}
       onClose={onClose}
       title="Cara Hitung Skor"
@@ -83,6 +83,6 @@ export function ScoringInfoModal({
           </p>
         </div>
       </div>
-    </ModalDialog>
+    </ResponsiveSheet>
   );
 }
