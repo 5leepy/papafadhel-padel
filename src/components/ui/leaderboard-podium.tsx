@@ -38,7 +38,7 @@ export function LeaderboardPodium({
     {
       entry: second,
       rank: 2,
-      heightClass: "pt-4",
+      minHeightClass: "min-h-[192px]",
       ringClass: "border-slate-300/35 bg-slate-300/10 text-slate-200",
       cardClass: "border-white/10 bg-[#0F1624]",
       valueClass: "text-slate-100",
@@ -46,7 +46,7 @@ export function LeaderboardPodium({
     {
       entry: first,
       rank: 1,
-      heightClass: "pt-0",
+      minHeightClass: "min-h-[214px]",
       ringClass:
         "border-[#D4FF00]/60 bg-[#D4FF00]/15 text-[#D4FF00] shadow-[0_0_24px_rgba(212,255,0,0.2)]",
       cardClass:
@@ -56,7 +56,7 @@ export function LeaderboardPodium({
     {
       entry: third,
       rank: 3,
-      heightClass: "pt-6",
+      minHeightClass: "min-h-[178px]",
       ringClass: "border-amber-400/40 bg-amber-400/10 text-amber-300",
       cardClass: "border-white/10 bg-[#0F1624]",
       valueClass: "text-amber-300",
@@ -65,14 +65,15 @@ export function LeaderboardPodium({
 
   return (
     <div className={cn("grid grid-cols-3 items-end gap-2", className)}>
-      {slots.map(({ entry, rank, heightClass, ringClass, cardClass, valueClass }) => (
-        <div key={entry.id} className={heightClass}>
-          <div
-            className={cn(
-              "relative flex flex-col items-center rounded-2xl border px-2.5 pb-3 pt-3.5 text-center",
-              cardClass
-            )}
-          >
+      {slots.map(({ entry, rank, minHeightClass, ringClass, cardClass, valueClass }) => (
+        <div
+          key={entry.id}
+          className={cn(
+            "relative flex flex-col items-center justify-center rounded-2xl border px-2.5 py-3.5 text-center",
+            minHeightClass,
+            cardClass
+          )}
+        >
             <div
               className={cn(
                 "mb-2 flex h-6 items-center gap-1 rounded-full border px-2 font-mono text-[10px] font-black",
@@ -114,12 +115,13 @@ export function LeaderboardPodium({
               {entry.subLabel}
             </p>
 
-            {entry.badgeText && (
-              <span className="mt-1.5 inline-flex items-center gap-0.5 rounded-full bg-[#D4FF00]/15 px-2 py-0.5 font-mono text-[9px] font-bold text-[#D4FF00]">
-                {entry.badgeText}
-              </span>
-            )}
-          </div>
+            <div className="mt-1.5 flex h-5 items-center justify-center">
+              {entry.badgeText && (
+                <span className="inline-flex items-center gap-0.5 rounded-full bg-[#D4FF00]/15 px-2 py-0.5 font-mono text-[9px] font-bold text-[#D4FF00]">
+                  {entry.badgeText}
+                </span>
+              )}
+            </div>
         </div>
       ))}
     </div>

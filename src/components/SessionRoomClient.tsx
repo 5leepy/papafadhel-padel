@@ -1125,8 +1125,24 @@ export function SessionRoomClient({
                 onOpenShareQr={() => setShareQrOpen(true)}
               />
             )}
-            {/* MVP Strip */}
+            {/* Official Top 3 Podium (always ranked by official AVG; falls back to MVP strip when < 3 ranked players) */}
             {(() => {
+              const officialRanked = standings.filter((s) => s.matchesPlayed > 0);
+              if (officialRanked.length >= 3) {
+                return (
+                  <LeaderboardPodium
+                    entries={officialRanked.slice(0, 3).map((s) => ({
+                      id: s.playerId,
+                      name: s.name,
+                      avatarColor: s.avatarColor,
+                      primaryValue: s.avgPoints.toFixed(1),
+                      primaryLabel: "AVG",
+                      subLabel: `${s.wins}W–${s.losses}L • ${s.matchesPlayed}GP`,
+                      badgeText: s.isMvp ? "MVP" : undefined,
+                    }))}
+                  />
+                );
+              }
               const mvp = standings.find((s) => s.isMvp);
               if (!mvp) return null;
               return (
@@ -1159,7 +1175,7 @@ export function SessionRoomClient({
               );
             })()}
 
-            {/* Sort Bar */}
+            {/* Table Sort Bar (placed right above table so AVG | TOTAL clearly sorts the table only) */}
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
@@ -1194,28 +1210,6 @@ export function SessionRoomClient({
                 </button>
               </div>
             </div>
-
-            {/* Top 3 Podium */}
-            {(() => {
-              const ranked = displayedStandings.filter((s) => s.matchesPlayed > 0);
-              if (ranked.length < 3) return null;
-              return (
-                <LeaderboardPodium
-                  entries={ranked.slice(0, 3).map((s) => ({
-                    id: s.playerId,
-                    name: s.name,
-                    avatarColor: s.avatarColor,
-                    primaryValue:
-                      sortBy === "avg"
-                        ? s.avgPoints.toFixed(1)
-                        : String(s.pointsFor),
-                    primaryLabel: sortBy === "avg" ? "AVG" : "PTS",
-                    subLabel: `${s.wins}W–${s.losses}L • ${s.matchesPlayed}GP`,
-                    badgeText: s.isMvp ? "MVP" : undefined,
-                  }))}
-                />
-              );
-            })()}
 
             {/* Standings Table */}
             <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0F1624]">
