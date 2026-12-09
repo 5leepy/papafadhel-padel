@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import { PwaRegistrar } from "@/components/PwaRegistrar";
+import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
 const jakarta = Plus_Jakarta_Sans({
@@ -55,6 +56,7 @@ export default function RootLayout({
       <body className="min-h-full bg-[#0B1220] text-[#F1F5F9] font-sans selection:bg-[#D4FF00] selection:text-[#0B1220]">
         <PwaRegistrar />
         {children}
+        <Toaster />
       </body>
     </html>
   );

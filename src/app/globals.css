@@ -1,6 +1,11 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 
-:root {
+@custom-variant dark (&:is(.dark *));
+
+:root,
+.dark {
+  /* PAPAFADHEL court palette (existing) */
   --bg-court: #070b14;
   --bg-surface: #0f1624;
   --bg-surface-2: #162033;
@@ -10,11 +15,64 @@
   --accent-lime: #d4ff00;
   --team-a: #38bdf8;
   --team-b: #fb7185;
+
+  /* shadcn/ui semantic tokens mapped to court dark theme */
+  --radius: 0.75rem;
+  --background: var(--bg-court);
+  --foreground: var(--text-primary);
+  --card: var(--bg-surface);
+  --card-foreground: var(--text-primary);
+  --popover: var(--bg-surface);
+  --popover-foreground: var(--text-primary);
+  --primary: var(--accent-lime);
+  --primary-foreground: #070b14;
+  --secondary: var(--bg-surface-2);
+  --secondary-foreground: var(--text-primary);
+  --muted: var(--bg-surface-2);
+  --muted-foreground: var(--text-muted);
+  --accent: #1d2b44;
+  --accent-foreground: var(--text-primary);
+  --destructive: #f43f5e;
+  --destructive-foreground: #fff1f2;
+  --border: rgba(255, 255, 255, 0.1);
+  --input: rgba(255, 255, 255, 0.12);
+  --ring: var(--accent-lime);
+  --chart-1: var(--accent-lime);
+  --chart-2: var(--team-a);
+  --chart-3: var(--team-b);
+  --chart-4: #a78bfa;
+  --chart-5: #34d399;
 }
 
 @theme inline {
-  --color-background: var(--bg-court);
-  --color-foreground: var(--text-primary);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
   --font-sans: var(--font-jakarta), system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-mono), ui-monospace, monospace;
 }

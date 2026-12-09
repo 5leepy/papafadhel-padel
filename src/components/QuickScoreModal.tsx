@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import NumberFlow from "@number-flow/react";
 import { ModalDialog } from "./ModalDialog";
 
 interface QuickScoreModalProps {
@@ -56,7 +57,7 @@ export function QuickScoreModal({
               {teamANames[0]} & {teamANames[1]}
             </p>
             <p className="mt-1 font-mono text-4xl font-extrabold tabular-nums text-[#38BDF8]">
-              {selectedA}
+              <NumberFlow value={selectedA} willChange />
             </p>
           </div>
           <div className="border-l border-[#253654] text-center">
@@ -67,7 +68,7 @@ export function QuickScoreModal({
               {teamBNames[0]} & {teamBNames[1]}
             </p>
             <p className="mt-1 font-mono text-4xl font-extrabold tabular-nums text-[#FB7185]">
-              {scoreB}
+              <NumberFlow value={scoreB} willChange />
             </p>
           </div>
         </div>

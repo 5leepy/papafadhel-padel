@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import NumberFlow from "@number-flow/react";
 import {
   ArrowLeftRight,
   CheckCircle2,
@@ -394,7 +395,7 @@ export function FullScreenScoreboard({
             transform: `translateY(${offset * 0.25}px)`,
           }}
         >
-          {score}
+          <NumberFlow value={score} willChange />
         </div>
 
         <div

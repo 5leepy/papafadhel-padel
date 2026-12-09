@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import NumberFlow from "@number-flow/react";
+import { toast } from "sonner";
 import {
   ArrowLeft,
   ArrowLeftRight,
@@ -20,8 +22,8 @@ import {
   Maximize2,
   MoreHorizontal,
   Play,
+  QrCode,
   RotateCcw,
-  Share2,
   Shuffle,
   SlidersHorizontal,
   Trash2,
@@ -61,6 +63,8 @@ import { FullScreenScoreboard } from "./FullScreenScoreboard";
 import { ModalDialog } from "./ModalDialog";
 import { QuickScoreModal } from "./QuickScoreModal";
 import { ScoringInfoModal } from "./ScoringInfoModal";
+import { ShareSessionQrModal } from "./ShareSessionQrModal";
+import { AnimatedBottomTabs } from "./ui/animated-tabs";
 import type {
   Match,
   Player,
@@ -116,6 +120,7 @@ export function SessionRoomClient({
   const [swapModalOpen, setSwapModalOpen] = useState(false);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [scoringInfoOpen, setScoringInfoOpen] = useState(false);
+  const [shareQrOpen, setShareQrOpen] = useState(false);
   const [endSessionModalOpen, setEndSessionModalOpen] = useState(false);
   const [deleteSessionModalOpen, setDeleteSessionModalOpen] = useState(false);
 
@@ -124,7 +129,6 @@ export function SessionRoomClient({
   const [swappedSides, setSwappedSides] = useState(false);
   const [newPlayerName, setNewPlayerName] = useState("");
   const [busyAction, setBusyAction] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
   const [recentShuffles, setRecentShuffles] = useState<string[]>([]);
 
   const inlinePointerRef = useRef<{
@@ -134,14 +138,13 @@ export function SessionRoomClient({
   } | null>(null);
 
   const showToast = useCallback((msg: string) => {
-    setToast(msg);
+    const isError = /^(gagal|minimal|tidak)/i.test(msg);
+    if (isError) {
+      toast.error(msg);
+    } else {
+      toast.success(msg);
+    }
   }, []);
-
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 2600);
-    return () => clearTimeout(t);
-  }, [toast]);
 
   const refreshSession = useCallback(async () => {
     try {
@@ -311,21 +314,6 @@ export function SessionRoomClient({
       setPinError(err instanceof Error ? err.message : "Gagal verifikasi PIN.");
     } finally {
       setVerifyingPin(false);
-    }
-  };
-
-  const handleShareLink = async () => {
-    const url = typeof window !== "undefined" ? window.location.href : "";
-    const text = `🎾 Live Scoreboard PAPAFADHEL — *${session.title}*\n${url}`;
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: session.title, text, url });
-        return;
-      }
-      await navigator.clipboard.writeText(url);
-      showToast("Link sesi disalin");
-    } catch {
-      showToast("Gagal menyalin link");
     }
   };
 
@@ -640,11 +628,11 @@ export function SessionRoomClient({
           <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
-              onClick={handleShareLink}
-              aria-label="Bagikan link sesi"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-[#0F1624] text-[#CBD5E1] transition hover:text-white"
+              onClick={() => setShareQrOpen(true)}
+              aria-label="Bagikan & QR sesi"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-[#0F1624] text-[#CBD5E1] transition hover:border-[#D4FF00]/40 hover:text-[#D4FF00]"
             >
-              <Share2 className="h-4 w-4" />
+              <QrCode className="h-4 w-4" />
             </button>
 
             <button
@@ -885,7 +873,7 @@ export function SessionRoomClient({
                             </div>
 
                             <p className="my-3.5 font-mono text-7xl font-black leading-none tabular-nums text-white">
-                              {score}
+                              <NumberFlow value={score} willChange />
                             </p>
 
                             <div
@@ -1437,47 +1425,28 @@ export function SessionRoomClient({
         )}
       </main>
 
-      {/* Crisp Bottom Navigation */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.08] bg-[#070B14]/95 backdrop-blur-md pb-safe">
-        <div className="mx-auto grid max-w-xl grid-cols-4 px-2">
-          {(
-            [
-              { key: "court", label: "Court", icon: Play },
-              { key: "standings", label: "Klasemen", icon: Trophy },
-              { key: "players", label: "Pemain", icon: Users },
-              { key: "history", label: "Riwayat", icon: History },
-            ] as const
-          ).map(({ key, label, icon: Icon }) => {
-            const active = activeTab === key;
-            return (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setActiveTab(key)}
-                className={`relative flex flex-col items-center gap-1 py-2.5 text-[11px] font-bold transition ${
-                  active ? "text-[#D4FF00]" : "text-[#64748B] hover:text-white"
-                }`}
-              >
-                {active && (
-                  <span className="absolute top-0 h-0.5 w-8 rounded-full bg-[#D4FF00]" />
-                )}
-                <Icon className="h-4 w-4" />
-                <span>{label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
+      {/* Animated Bottom Navigation */}
+      <AnimatedBottomTabs
+        activeKey={activeTab}
+        onChange={setActiveTab}
+        items={
+          [
+            { key: "court", label: "Court", icon: Play },
+            { key: "standings", label: "Klasemen", icon: Trophy },
+            { key: "players", label: "Pemain", icon: Users },
+            { key: "history", label: "Riwayat", icon: History },
+          ] as const
+        }
+      />
 
-      {/* Toast */}
-      {toast && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex justify-center px-4">
-          <div className="flex items-center gap-2 rounded-full border border-white/15 bg-[#0F1624]/95 px-4 py-2 text-xs font-bold text-white shadow-2xl backdrop-blur-md">
-            <Check className="h-3.5 w-3.5 text-[#D4FF00]" />
-            <span>{toast}</span>
-          </div>
-        </div>
-      )}
+      {/* Share & QR Modal */}
+      <ShareSessionQrModal
+        open={shareQrOpen}
+        onClose={() => setShareQrOpen(false)}
+        sessionTitle={session.title}
+        sessionCode={session.code}
+        targetPoints={session.target_points}
+      />
 
       {/* Full Screen Courtside Scoreboard */}
       {fullScreenOpen && activeMatch && (
@@ -1605,13 +1574,13 @@ export function SessionRoomClient({
             type="button"
             onClick={() => {
               setSettingsModalOpen(false);
-              handleShareLink();
+              setShareQrOpen(true);
             }}
             className="flex w-full items-center justify-between rounded-xl border border-white/[0.08] bg-[#070B14] px-4 py-3 text-left text-sm font-bold text-white transition hover:border-white/20"
           >
             <span className="flex items-center gap-2.5">
-              <Share2 className="h-4 w-4 text-[#38BDF8]" />
-              Bagikan Link Sesi
+              <QrCode className="h-4 w-4 text-[#38BDF8]" />
+              Bagikan Link & QR Sesi
             </span>
           </button>
 
