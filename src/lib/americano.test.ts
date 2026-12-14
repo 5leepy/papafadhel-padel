@@ -167,6 +167,282 @@ describe("Fair Americano Rotation Engine", () => {
     expect(four).not.toContain("p2");
     expect(four).toHaveLength(4);
   });
+
+  it("never double-rests or triple-plays anyone in a 7-player session over 10 rounds", () => {
+    const { sessionPlayers } = makePlayers(7);
+    const matches: Match[] = [];
+    const streak = new Map<string, number>();
+    const restStreak = new Map<string, number>();
+    const counts = new Map<string, number>();
+
+    for (let round = 1; round <= 10; round++) {
+      const proposed = generateNextAmericanoMatch(sessionPlayers, matches, {
+        rng: () => 0.2,
+      })!;
+      const four = [...proposed.teamA, ...proposed.teamB];
+
+      for (const sp of sessionPlayers) {
+        const pid = sp.player_id;
+        if (four.includes(pid)) {
+          const nextStreak = (streak.get(pid) ?? 0) + 1;
+          streak.set(pid, nextStreak);
+          restStreak.set(pid, 0);
+          counts.set(pid, (counts.get(pid) ?? 0) + 1);
+          expect(nextStreak).toBeLessThanOrEqual(2);
+        } else {
+          streak.set(pid, 0);
+          const nextRest = (restStreak.get(pid) ?? 0) + 1;
+          restStreak.set(pid, nextRest);
+          expect(nextRest).toBeLessThanOrEqual(1);
+        }
+      }
+
+      matches.push({
+        id: `m${round}`,
+        session_id: "s1",
+        round_number: round,
+        court_number: 1,
+        team_a_p1: proposed.teamA[0],
+        team_a_p2: proposed.teamA[1],
+        team_b_p1: proposed.teamB[0],
+        team_b_p2: proposed.teamB[1],
+        score_a: 11,
+        score_b: 10,
+        status: "completed",
+        created_at: new Date().toISOString(),
+        completed_at: new Date().toISOString(),
+      });
+    }
+
+    const vals = Array.from(counts.values());
+    expect(Math.max(...vals) - Math.min(...vals)).toBeLessThanOrEqual(1);
+  });
+
+  it("maintains 1-1 rhythm for 8 players and auto-mixes groups after 6 rounds", () => {
+    const { sessionPlayers } = makePlayers(8);
+    const matches: Match[] = [];
+    const streak = new Map<string, number>();
+    const restStreak = new Map<string, number>();
+    const counts = new Map<string, number>();
+    let firstGroup = new Set<string>();
+    let crossedGroups = false;
+
+    for (let round = 1; round <= 12; round++) {
+      const proposed = generateNextAmericanoMatch(sessionPlayers, matches, {
+        rng: () => 0.15,
+      })!;
+      const four = [...proposed.teamA, ...proposed.teamB];
+      if (round === 1) {
+        firstGroup = new Set(four);
+      } else {
+        const inFirst = four.filter((id) => firstGroup.has(id)).length;
+        if (inFirst > 0 && inFirst < 4) {
+          crossedGroups = true;
+        }
+      }
+
+      for (const sp of sessionPlayers) {
+        const pid = sp.player_id;
+        if (four.includes(pid)) {
+          const nextStreak = (streak.get(pid) ?? 0) + 1;
+          streak.set(pid, nextStreak);
+          restStreak.set(pid, 0);
+          counts.set(pid, (counts.get(pid) ?? 0) + 1);
+          // Rounds 1-6 must be strictly 1-play / 1-rest
+          if (round <= 6) {
+            expect(nextStreak).toBe(1);
+          } else {
+            expect(nextStreak).toBeLessThanOrEqual(2);
+          }
+        } else {
+          streak.set(pid, 0);
+          const nextRest = (restStreak.get(pid) ?? 0) + 1;
+          restStreak.set(pid, nextRest);
+          if (round <= 6) {
+            expect(nextRest).toBe(1);
+          } else {
+            expect(nextRest).toBeLessThanOrEqual(2);
+          }
+        }
+      }
+
+      matches.push({
+        id: `m${round}`,
+        session_id: "s1",
+        round_number: round,
+        court_number: 1,
+        team_a_p1: proposed.teamA[0],
+        team_a_p2: proposed.teamA[1],
+        team_b_p1: proposed.teamB[0],
+        team_b_p2: proposed.teamB[1],
+        score_a: 11,
+        score_b: 10,
+        status: "completed",
+        created_at: new Date().toISOString(),
+        completed_at: new Date().toISOString(),
+      });
+    }
+
+    // Auto-mix must have broken the initial 4+4 clique lock
+    expect(crossedGroups).toBe(true);
+    const vals = Array.from(counts.values());
+    expect(Math.max(...vals) - Math.min(...vals)).toBeLessThanOrEqual(1);
+  });
+
+  it("handles Friday Mabar scenario (5 -> 7 at R2 -> 8 at R5) without 3x streaks or unfair double rests", () => {
+    const names = ["Fadil", "Abdu", "Nadir", "Suhel", "Amank"];
+    const sessionPlayers: SessionPlayer[] = names.map((name, idx) => ({
+      id: `sp_${name}`,
+      session_id: "s_fri",
+      player_id: name,
+      status: "active",
+      joined_at_round: 1,
+      created_at: new Date(1000 + idx).toISOString(),
+    }));
+    const matches: Match[] = [];
+    const streak = new Map<string, number>();
+    const restStreak = new Map<string, number>();
+
+    for (let round = 1; round <= 11; round++) {
+      if (round === 2) {
+        for (const name of ["Sami", "Fahmi"]) {
+          sessionPlayers.push({
+            id: `sp_${name}`,
+            session_id: "s_fri",
+            player_id: name,
+            status: "active",
+            joined_at_round: 2,
+            created_at: new Date(2000).toISOString(),
+          });
+        }
+      }
+      if (round === 5) {
+        sessionPlayers.push({
+          id: "sp_Mamad",
+          session_id: "s_fri",
+          player_id: "Mamad",
+          status: "active",
+          joined_at_round: 5,
+          created_at: new Date(5000).toISOString(),
+        });
+      }
+
+      const proposed = generateNextAmericanoMatch(sessionPlayers, matches, {
+        rng: () => 0.1,
+      })!;
+      const four = [...proposed.teamA, ...proposed.teamB];
+
+      // Late joiners play immediately on their arrival round
+      if (round === 2) {
+        expect(four).toContain("Sami");
+        expect(four).toContain("Fahmi");
+      }
+      if (round === 5) {
+        expect(four).toContain("Mamad");
+      }
+
+      for (const sp of sessionPlayers) {
+        const pid = sp.player_id;
+        if (four.includes(pid)) {
+          const nextStreak = (streak.get(pid) ?? 0) + 1;
+          streak.set(pid, nextStreak);
+          restStreak.set(pid, 0);
+          // Nobody ever plays 3+ consecutive (fixes Mamad 4x streak)
+          expect(nextStreak).toBeLessThanOrEqual(2);
+        } else {
+          streak.set(pid, 0);
+          const nextRest = (restStreak.get(pid) ?? 0) + 1;
+          restStreak.set(pid, nextRest);
+          // At most 1 rest (or 2 only if 8-player auto-mix triggers late)
+          if (round <= 8) {
+            expect(nextRest).toBeLessThanOrEqual(1);
+          } else {
+            expect(nextRest).toBeLessThanOrEqual(2);
+          }
+        }
+      }
+
+      matches.push({
+        id: `m${round}`,
+        session_id: "s_fri",
+        round_number: round,
+        court_number: 1,
+        team_a_p1: proposed.teamA[0],
+        team_a_p2: proposed.teamA[1],
+        team_b_p1: proposed.teamB[0],
+        team_b_p2: proposed.teamB[1],
+        score_a: 11,
+        score_b: 10,
+        status: "completed",
+        created_at: new Date().toISOString(),
+        completed_at: new Date().toISOString(),
+      });
+    }
+  });
+
+  it("subtly balances teams after 2+ completed matches without overriding partner variety", () => {
+    const { sessionPlayers } = makePlayers(8);
+    // R1: p1 & p2 crush p5 & p6 (17-4) -> p1,p2 avg=17; p5,p6 avg=4
+    // R2: p3 & p4 crush p7 & p8 (16-5) -> p3,p4 avg=16; p7,p8 avg=5
+    // Now at R3, p1, p2, p5, p6 are rested (Wait: let's set R1={p1,p5,p3,p7} and R2={p2,p6,p4,p8}
+    // so the 4 rested players at R3 are {p1(17), p3(16), p5(5), p7(4)} with fresh partnerships!)
+    const matches: Match[] = [
+      {
+        id: "m1",
+        session_id: "s1",
+        round_number: 1,
+        court_number: 1,
+        team_a_p1: "p1",
+        team_a_p2: "p3",
+        team_b_p1: "p5",
+        team_b_p2: "p7",
+        score_a: 17,
+        score_b: 4,
+        status: "completed",
+        created_at: "",
+        completed_at: "",
+      },
+      {
+        id: "m2",
+        session_id: "s1",
+        round_number: 2,
+        court_number: 1,
+        team_a_p1: "p2",
+        team_a_p2: "p4",
+        team_b_p1: "p6",
+        team_b_p2: "p8",
+        score_a: 16,
+        score_b: 5,
+        status: "completed",
+        created_at: "",
+        completed_at: "",
+      },
+    ];
+
+    // At R3, rested players are {p1(17), p3(17), p5(4), p7(4)}.
+    // Partnering p1+p3 vs p5+p7 is both a partner repeat AND lopsided.
+    // Even if we test a fresh 4-player pool with clear avg gaps (p1=17, p2=16, p7=5, p8=4),
+    // it must avoid pairing the two highest (p1+p2) together!
+    const r3 = generateNextAmericanoMatch(sessionPlayers, matches, {
+      rng: () => 0.1,
+    })!;
+    const teamA = new Set(r3.teamA);
+    // p1 and p3 (both 17 avg) should be on opposite teams (each paired with a 4-avg player)
+    expect(teamA.has("p1") && teamA.has("p3")).toBe(false);
+    expect(teamA.has("p5") && teamA.has("p7")).toBe(false);
+
+    // Also verify fresh 4 players with NO prior history together: p1(17), p2(16), p5(4), p6(5)
+    const freshFourPlayers = sessionPlayers.filter((sp) =>
+      ["p1", "p2", "p5", "p6"].includes(sp.player_id)
+    );
+    const balanced = generateNextAmericanoMatch(freshFourPlayers, matches, {
+      rng: () => 0.1,
+    })!;
+    const bTeamA = new Set(balanced.teamA);
+    // Must split the two strong players (p1, p2) onto opposite teams
+    expect(bTeamA.has("p1") && bTeamA.has("p2")).toBe(false);
+    expect(bTeamA.has("p5") && bTeamA.has("p6")).toBe(false);
+  });
 });
 
 describe("Standings (Avg Points + MVP Threshold) & WhatsApp Recap", () => {
