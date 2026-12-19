@@ -1216,7 +1216,7 @@ export function SessionRoomClient({
                 className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-[#0F1624] px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#8B9BB4] transition hover:border-white/25 hover:text-white"
               >
                 <HelpCircle className="h-3.5 w-3.5 text-[#D4FF00]" />
-                <span>Cara Hitung • MVP min. {minMatchesForMvp}R</span>
+                <span>Cara Hitung Poin</span>
               </button>
               <div className="flex rounded-full border border-white/10 bg-[#0F1624] p-0.5 font-mono text-[11px]">
                 <button
@@ -1711,6 +1711,20 @@ export function SessionRoomClient({
               </span>
             </div>
           )}
+
+          <button
+            type="button"
+            onClick={() => {
+              setSettingsModalOpen(false);
+              setScoringInfoOpen(true);
+            }}
+            className="flex w-full items-center justify-between rounded-xl border border-white/[0.08] bg-[#070B14] px-4 py-3 text-left text-sm font-bold text-[#CBD5E1] transition hover:border-white/20 hover:text-white"
+          >
+            <span className="flex items-center gap-2.5">
+              <HelpCircle className="h-4 w-4 text-[#D4FF00]" />
+              Cara Hitung Poin
+            </span>
+          </button>
 
           {canEdit && !lockState.isLocked && (
             <button

@@ -30,6 +30,7 @@ import { ScoringInfoModal } from "./ScoringInfoModal";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "./ui/input-otp";
 import { PlayerTagInput } from "./ui/player-tag-input";
 import { ResponsiveSheet } from "./ui/responsive-sheet";
+import pkg from "../../package.json";
 import type { Match, Player, Session, SessionPlayer } from "@/lib/types";
 
 interface HomeClientProps {
@@ -330,7 +331,7 @@ export function HomeClient({
               className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-[#0F1624] px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#8B9BB4] transition hover:border-white/25 hover:text-white"
             >
               <HelpCircle className="h-3 w-3 text-[#D4FF00]" />
-              <span>Cara Hitung</span>
+              <span>Cara Hitung Poin</span>
             </button>
           </div>
 
@@ -512,7 +513,7 @@ export function HomeClient({
 
         {/* Subtle Version Footer */}
         <footer className="mt-auto pt-12 text-center font-mono text-[10px] uppercase tracking-[0.24em] text-[#475569]">
-          PAPAFADHEL • v1.7
+          PAPAFADHEL • v{pkg.version.split(".").slice(0, 2).join(".")}
         </footer>
 
         {/* Admin Member Management Modal */}

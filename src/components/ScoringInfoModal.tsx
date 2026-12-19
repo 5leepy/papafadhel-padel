@@ -1,6 +1,5 @@
 "use client";
 
-import { Crown } from "lucide-react";
 import { ResponsiveSheet } from "./ui/responsive-sheet";
 
 interface ScoringInfoModalProps {
@@ -14,72 +13,112 @@ export function ScoringInfoModal({
   open,
   onClose,
   targetPoints = 21,
-  minMatchesForMvp,
 }: ScoringInfoModalProps) {
   const serveEvery = targetPoints === 21 ? 5 : targetPoints % 4 === 0 ? 4 : 5;
+  const winEx = targetPoints === 21 ? 14 : Math.ceil(targetPoints * 0.65);
+  const loseEx = targetPoints - winEx;
 
   return (
     <ResponsiveSheet
       open={open}
       onClose={onClose}
-      title="Cara Hitung Skor"
+      title="Sistem Poin"
       subtitle={`Americano ${targetPoints} Poin • PAPAFADHEL`}
+      maxWidthClass="max-w-md landscape-nav:max-w-2xl"
     >
-      <div className="space-y-3.5 text-xs leading-relaxed text-[#CBD5E1]">
+      <div className="space-y-3 text-xs leading-relaxed text-[#CBD5E1]">
+        {/* 1. Where points come from */}
+        <div className="rounded-xl border border-[#D4FF00]/25 bg-[#D4FF00]/[0.05] p-3.5">
+          <p className="font-bold text-white">1. Dari Mana Poin Didapat?</p>
+          <p className="mt-1 text-[#CBD5E1]">
+            1 rally menang = <strong className="text-white">1 poin</strong>{" "}
+            (bukan sistem tenis 15–30–40). Tiap ronde dimainkan sampai total
+            skor kedua tim ={" "}
+            <strong className="text-[#D4FF00]">{targetPoints} poin</strong>.
+          </p>
+          <p className="mt-1.5 text-[#CBD5E1]">
+            <strong className="text-white">
+              Skor tim langsung masuk utuh ke kedua pemain di tim itu
+            </strong>{" "}
+            — kalah tetap dapat poin sesuai skor yang diraih, bukan 0.
+          </p>
+
+          <div className="mt-3 rounded-lg border border-white/[0.08] bg-[#070B14] p-3">
+            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#94A3B8]">
+              Contoh hasil ronde {winEx}–{loseEx}
+            </p>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <div className="rounded-lg border border-[#38BDF8]/25 bg-[#38BDF8]/[0.08] px-2.5 py-2">
+                <p className="font-mono text-[10px] font-bold text-[#38BDF8]">
+                  TIM MENANG ({winEx})
+                </p>
+                <p className="mt-0.5 text-[11px] font-bold text-white">
+                  2 pemain masing-masing{" "}
+                  <span className="font-mono text-[#D4FF00]">+{winEx} PTS</span>
+                </p>
+              </div>
+              <div className="rounded-lg border border-[#FB7185]/25 bg-[#FB7185]/[0.08] px-2.5 py-2">
+                <p className="font-mono text-[10px] font-bold text-[#FB7185]">
+                  TIM KALAH ({loseEx})
+                </p>
+                <p className="mt-0.5 text-[11px] font-bold text-white">
+                  2 pemain tetap{" "}
+                  <span className="font-mono text-[#CBD5E1]">+{loseEx} PTS</span>
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* 2. AVG vs PTS ranking */}
         <div className="rounded-xl border border-white/[0.08] bg-[#070B14] p-3.5">
           <p className="font-bold text-white">
-            1. Sistem {targetPoints} Poin &amp; Servis
-          </p>
-          <p className="mt-1 text-[#8B9BB4]">
-            Tiap ronde total skor kedua tim ={" "}
-            <strong className="text-white">{targetPoints}</strong> (contoh{" "}
-            <span className="font-mono text-white">13–8</span> atau{" "}
-            <span className="font-mono text-white">11–10</span>). Skor tim
-            langsung masuk ke masing-masing pemain—jadi kalah tipis pun poinnya
-            tetap gede! Servis otomatis berganti tiap{" "}
-            <strong className="text-white">{serveEvery} poin</strong>.
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-white/[0.08] bg-[#070B14] p-3.5">
-          <p className="font-bold text-white">2. Arti Kolom Klasemen</p>
-          <ul className="mt-1.5 space-y-1.5 text-[#8B9BB4]">
-            <li>
-              <span className="font-mono font-bold text-[#D4FF00]">AVG</span> —
-              Rata-rata poin per main. Ini{" "}
-              <strong className="text-white">patokan utama</strong> biar adil
-              buat yang datang telat atau pulang duluan.
-            </li>
-            <li>
-              <span className="font-mono font-bold text-white">PTS</span> —
-              Total semua poin yang dikumpulkan.
-            </li>
-            <li>
-              <span className="font-mono font-bold text-white">W–L / WIN</span>{" "}
-              — Jumlah atau persentase Menang – Kalah.
-            </li>
-            <li>
-              <span className="font-mono font-bold text-white">GP</span> — Sudah
-              main berapa ronde.
-            </li>
-          </ul>
-        </div>
-
-        <div className="rounded-xl border border-[#D4FF00]/25 bg-[#D4FF00]/[0.06] p-3.5">
-          <p className="flex items-center gap-1.5 font-bold text-[#D4FF00]">
-            <Crown className="h-3.5 w-3.5" />
-            3. Penentu MVP Sesi
+            2. Cara Hitung Peringkat (AVG vs PTS)
           </p>
           <p className="mt-1 text-[#CBD5E1]">
-            Pemain dengan <strong className="text-white">AVG tertinggi</strong>{" "}
-            yang sudah main minimal{" "}
-            <strong className="text-white">
-              {minMatchesForMvp
-                ? `${minMatchesForMvp} ronde`
-                : "50% ronde sesi (min. 2 ronde)"}
-            </strong>{" "}
-            (biar yang baru main 1x belum langsung nyalip MVP). Kalau AVG sama,
-            dilihat dari Menang terbanyak lalu selisih poin.
+            Tiap ronde pasangan diacak ulang, dan poin tiap ronde terus
+            dijumlahkan menjadi <strong className="text-white">PTS</strong>.
+          </p>
+          <div className="mt-2.5 rounded-lg border border-white/[0.08] bg-[#0F1624] px-3 py-2 font-mono text-[11px] font-bold text-white">
+            <span className="text-[#D4FF00]">AVG</span> = Total PTS ÷ Jumlah
+            Main (GP)
+          </div>
+          <p className="mt-2 text-[#94A3B8]">
+            AVG jadi patokan utama supaya adil kalau ada yang datang telat,
+            istirahat, atau jumlah mainnya beda 1 ronde. Contoh:{" "}
+            <span className="font-mono text-white">60 ÷ 5 = 12.0 AVG</span> vs{" "}
+            <span className="font-mono text-white">39 ÷ 3 = 13.0 AVG</span>.
+          </p>
+
+          <div className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-white/[0.06] pt-2.5 text-[11px] text-[#94A3B8]">
+            <div>
+              <span className="font-mono font-bold text-[#D4FF00]">AVG</span> —
+              Rata-rata poin/ronde
+            </div>
+            <div>
+              <span className="font-mono font-bold text-white">PTS</span> —
+              Total semua poin
+            </div>
+            <div>
+              <span className="font-mono font-bold text-white">W–L / WIN</span>{" "}
+              — Menang–kalah
+            </div>
+            <div>
+              <span className="font-mono font-bold text-white">GP</span> —
+              Jumlah ronde main
+            </div>
+          </div>
+        </div>
+
+        {/* 3. Serve rotation */}
+        <div className="rounded-xl border border-white/[0.08] bg-[#070B14] p-3.5">
+          <p className="font-bold text-white">3. Aturan Ganti Servis</p>
+          <p className="mt-1 text-[#CBD5E1]">
+            Servis otomatis berganti tiap{" "}
+            <strong className="text-white">{serveEvery} poin</strong>
+            {targetPoints === 21
+              ? " (lalu pada poin terakhir ke-20 kembali ke tim servis pertama)."
+              : "."}
           </p>
         </div>
       </div>
