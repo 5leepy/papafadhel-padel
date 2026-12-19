@@ -22,6 +22,7 @@ import {
   LogOut,
   Maximize2,
   MoreHorizontal,
+  PanelLeft,
   Play,
   QrCode,
   RotateCcw,
@@ -121,6 +122,7 @@ export function SessionRoomClient({
   const [activeTab, setActiveTab] = useState<TabKey>(() =>
     initialSession.status === "completed" ? "standings" : "court"
   );
+  const [landscapeNavOpen, setLandscapeNavOpen] = useState(false);
   const [pin, setPin] = useState<string | null>(null);
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [pinInput, setPinInput] = useState("");
@@ -629,7 +631,7 @@ export function SessionRoomClient({
   };
 
   return (
-    <div className="court-backdrop mx-auto flex min-h-dvh w-full max-w-xl flex-col pb-24 landscape-nav:max-w-none landscape-nav:pb-6 landscape-nav:pl-[calc(76px+env(safe-area-inset-left))] landscape-nav:pr-[env(safe-area-inset-right)]">
+    <div className="court-backdrop mx-auto flex min-h-dvh w-full max-w-xl flex-col pb-24 landscape-nav:max-w-none landscape-nav:pb-6 landscape-nav:pl-[env(safe-area-inset-left)] landscape-nav:pr-[env(safe-area-inset-right)]">
       {/* Minimal Crisp Header */}
       <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#070B14]/90 px-4 py-3 backdrop-blur-md pt-safe landscape-compact:py-1.5">
         <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-2">
@@ -641,6 +643,28 @@ export function SessionRoomClient({
             >
               <ArrowLeft className="h-4 w-4" />
             </Link>
+            <button
+              type="button"
+              onClick={() => setLandscapeNavOpen((prev) => !prev)}
+              aria-label="Buka menu navigasi"
+              aria-expanded={landscapeNavOpen}
+              className={`hidden h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition landscape-nav:flex landscape-compact:h-8 ${
+                landscapeNavOpen
+                  ? "border-[#D4FF00]/40 bg-[#D4FF00]/12 text-[#D4FF00]"
+                  : "border-white/10 bg-[#0F1624] text-[#CBD5E1] hover:border-white/25 hover:text-white"
+              }`}
+            >
+              <PanelLeft className="h-3.5 w-3.5" />
+              <span>
+                {effectiveTab === "court"
+                  ? "Court"
+                  : effectiveTab === "standings"
+                    ? "Klasemen"
+                    : effectiveTab === "players"
+                      ? "Pemain"
+                      : "Riwayat"}
+              </span>
+            </button>
             <div className="min-w-0 landscape-compact:flex landscape-compact:items-baseline landscape-compact:gap-2.5">
               <div className="flex items-center gap-1.5">
                 <span
@@ -1502,10 +1526,12 @@ export function SessionRoomClient({
         )}
       </main>
 
-      {/* Animated Bottom Navigation */}
+      {/* Animated Bottom Navigation (slide-over left drawer in landscape) */}
       <AnimatedBottomTabs
         activeKey={effectiveTab}
         onChange={setActiveTab}
+        landscapeOpen={landscapeNavOpen}
+        onLandscapeClose={() => setLandscapeNavOpen(false)}
         items={
           isCompleted
             ? ([
