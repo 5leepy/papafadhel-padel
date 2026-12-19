@@ -611,6 +611,135 @@ export function generateNextAmericanoMatch(
   return (fresh ?? allCandidates[0])?.lineup ?? null;
 }
 
+export interface NextUpPlayer {
+  playerId: string;
+  tier: 0 | 1 | 2 | 3;
+  matchesPlayed: number;
+  roundsWaited: number;
+  satOutRounds: number;
+  isOnCourtNow: boolean;
+  reasonLabel: string;
+}
+
+export interface NextUpPreview {
+  nextRoundNumber: number;
+  nextPlayers: NextUpPlayer[];
+  waitingBench: NextUpPlayer[];
+}
+
+/**
+ * Deterministic preview of the 4 players scheduled for the next round
+ * and the remaining active bench players in queue order.
+ * Uses a fixed `rng` so live score taps on the active match never reshuffle the preview.
+ */
+export function getNextUpPreview(
+  sessionPlayers: SessionPlayer[],
+  matches: Match[]
+): NextUpPreview | null {
+  const activePlayers = sessionPlayers.filter((sp) => sp.status === "active");
+  if (activePlayers.length < 4) return null;
+
+  const activeMatch = matches.find((m) => m.status === "playing") ?? null;
+  const onCourtSet = new Set(
+    activeMatch
+      ? [
+          activeMatch.team_a_p1,
+          activeMatch.team_a_p2,
+          activeMatch.team_b_p1,
+          activeMatch.team_b_p2,
+        ]
+      : []
+  );
+
+  const { histories, latestRound } = computePlayerHistories(
+    sessionPlayers,
+    matches
+  );
+  const proposed = generateNextAmericanoMatch(sessionPlayers, matches, {
+    rng: () => 0.5,
+  });
+  if (!proposed) return null;
+
+  const nextRoundNumber = latestRound + 1;
+
+  const buildEntry = (playerId: string): NextUpPlayer => {
+    const h = histories.get(playerId)!;
+    const roundsWaited =
+      h.lastRoundPlayed === 0
+        ? nextRoundNumber
+        : nextRoundNumber - h.lastRoundPlayed;
+    const satOutRounds =
+      h.lastRoundPlayed === 0 ? 0 : Math.max(0, roundsWaited - 1);
+    const tier: 0 | 1 | 2 | 3 =
+      h.matchesPlayed === 0
+        ? 0
+        : h.consecutivePlayed === 0
+          ? 1
+          : h.consecutivePlayed === 1
+            ? 2
+            : 3;
+    const isOnCourtNow = onCourtSet.has(playerId);
+
+    let reasonLabel: string;
+    if (tier === 0) {
+      reasonLabel = latestRound > 0 ? "Baru masuk" : "Siap";
+    } else if (isOnCourtNow && tier === 2) {
+      reasonLabel = "Lanjut";
+    } else if (isOnCourtNow && tier === 3) {
+      reasonLabel = "Cooldown";
+    } else if (tier === 1 && satOutRounds >= 2) {
+      reasonLabel = `Tunggu ${satOutRounds}r`;
+    } else if (tier === 1) {
+      reasonLabel = "Siap masuk";
+    } else if (tier === 2) {
+      reasonLabel = "Lanjut";
+    } else {
+      reasonLabel = "Cooldown";
+    }
+
+    return {
+      playerId,
+      tier,
+      matchesPlayed: h.matchesPlayed,
+      roundsWaited,
+      satOutRounds,
+      isOnCourtNow,
+      reasonLabel,
+    };
+  };
+
+  const sortQueue = (a: NextUpPlayer, b: NextUpPlayer) => {
+    if (a.tier !== b.tier) return a.tier - b.tier;
+    if (a.roundsWaited !== b.roundsWaited) return b.roundsWaited - a.roundsWaited;
+    return a.matchesPlayed - b.matchesPlayed;
+  };
+
+  const nextIds = [...proposed.teamA, ...proposed.teamB];
+  const nextIdSet = new Set(nextIds);
+
+  const nextEntries = nextIds.map(buildEntry);
+  const benchEntering = nextEntries
+    .filter((p) => !p.isOnCourtNow)
+    .sort(sortQueue);
+  const stayingOnCourt = nextEntries
+    .filter((p) => p.isOnCourtNow)
+    .sort(sortQueue);
+  const nextPlayers = [...benchEntering, ...stayingOnCourt];
+
+  const waitingBench = activePlayers
+    .filter(
+      (sp) => !nextIdSet.has(sp.player_id) && !onCourtSet.has(sp.player_id)
+    )
+    .map((sp) => buildEntry(sp.player_id))
+    .sort(sortQueue);
+
+  return {
+    nextRoundNumber,
+    nextPlayers,
+    waitingBench,
+  };
+}
+
 /**
  * Returns queue metadata per player for displaying play count & wait indicator in the UI.
  */

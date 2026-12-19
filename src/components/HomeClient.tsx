@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   ArrowUpRight,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Clock,
   Crown,
@@ -25,6 +26,7 @@ import { formatPlayerName } from "@/lib/format";
 import { rpcCreateSession } from "@/lib/supabase";
 import { saveSessionPin } from "@/lib/pin-storage";
 import { ManageMembersModal } from "./ManageMembersModal";
+import { PlayerStatsModal } from "./PlayerStatsModal";
 import { PwaInstallBanner } from "./PwaInstallBanner";
 import { ScoringInfoModal } from "./ScoringInfoModal";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "./ui/input-otp";
@@ -70,6 +72,7 @@ export function HomeClient({
   const [createOpen, setCreateOpen] = useState(false);
   const [manageMembersOpen, setManageMembersOpen] = useState(false);
   const [scoringInfoOpen, setScoringInfoOpen] = useState(false);
+  const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const [showAllArchives, setShowAllArchives] = useState(false);
 
   // Create session form state
@@ -361,16 +364,18 @@ export function HomeClient({
                           : "text-[#94A3B8]";
 
                   return (
-                    <div
+                    <button
                       key={p.playerId}
-                      className="grid grid-cols-[2rem_1fr_3.1rem_2.9rem_2.2rem] items-center px-3.5 py-3 text-sm sm:px-4"
+                      type="button"
+                      onClick={() => setSelectedPlayerId(p.playerId)}
+                      className="grid w-full grid-cols-[2rem_1fr_3.1rem_2.9rem_2.2rem] items-center px-3.5 py-3 text-left text-sm transition hover:bg-white/[0.04] active:bg-white/[0.06] sm:px-4"
                     >
                       <span
                         className={`font-mono text-xs font-black tabular-nums ${rankColor}`}
                       >
                         {rankStr}
                       </span>
-                      <div className="flex min-w-0 items-center gap-2 pr-1.5">
+                      <div className="flex min-w-0 items-center gap-1.5 pr-1 sm:gap-2 sm:pr-1.5">
                         <span
                           className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[10px] font-black text-[#070B14]"
                           style={{ backgroundColor: p.avatarColor }}
@@ -386,6 +391,7 @@ export function HomeClient({
                             {p.mvpCount}
                           </span>
                         )}
+                        <ChevronRight className="hidden h-3.5 w-3.5 shrink-0 text-[#64748B] sm:block" />
                       </div>
                       <span className="text-right font-mono font-extrabold tabular-nums text-white">
                         {p.avgPoints.toFixed(1)}
@@ -396,10 +402,13 @@ export function HomeClient({
                       <span className="text-right font-mono text-xs tabular-nums text-[#94A3B8]">
                         {p.matchesPlayed}
                       </span>
-                    </div>
+                    </button>
                   );
                 })}
               </div>
+              <p className="border-t border-white/[0.05] px-3.5 py-2 text-center font-mono text-[10px] text-[#94A3B8] sm:px-4">
+                Tap nama pemain untuk detail partner, rival &amp; tren AVG
+              </p>
             </div>
           )}
         </section>
@@ -680,6 +689,18 @@ export function HomeClient({
             </button>
           </form>
         </ResponsiveSheet>
+
+        {/* Player Profile Stats Modal */}
+        <PlayerStatsModal
+          open={selectedPlayerId !== null}
+          onClose={() => setSelectedPlayerId(null)}
+          playerId={selectedPlayerId}
+          players={initialPlayers}
+          matches={initialMatches}
+          sessions={initialSessions}
+          scopeLabel="Statistik All-Time"
+          onSelectPlayer={setSelectedPlayerId}
+        />
       </div>
     </div>
   );

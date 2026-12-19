@@ -10,6 +10,7 @@ import {
   ArrowLeftRight,
   Check,
   CheckCircle2,
+  ChevronRight,
   ClipboardCopy,
   Clock,
   Crown,
@@ -36,6 +37,7 @@ import {
 } from "lucide-react";
 import {
   generateNextAmericanoMatch,
+  getNextUpPreview,
   getPlayerQueueStats,
   lineupSignature,
 } from "@/lib/americano";
@@ -71,6 +73,7 @@ import { AdminReopenModal } from "./AdminReopenModal";
 import { DeleteSessionModal } from "./DeleteSessionModal";
 import { FullScreenScoreboard } from "./FullScreenScoreboard";
 import { ModalDialog } from "./ModalDialog";
+import { PlayerStatsModal } from "./PlayerStatsModal";
 import { QuickScoreModal } from "./QuickScoreModal";
 import { ScoringInfoModal } from "./ScoringInfoModal";
 import { SessionRecapHero } from "./SessionRecapHero";
@@ -144,6 +147,7 @@ export function SessionRoomClient({
   const [swapModalOpen, setSwapModalOpen] = useState(false);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [scoringInfoOpen, setScoringInfoOpen] = useState(false);
+  const [statsPlayerId, setStatsPlayerId] = useState<string | null>(null);
   const [shareQrOpen, setShareQrOpen] = useState(false);
   const [endSessionModalOpen, setEndSessionModalOpen] = useState(false);
   const [adminReopenModalOpen, setAdminReopenModalOpen] = useState(false);
@@ -243,9 +247,19 @@ export function SessionRoomClient({
     };
   }, [session.id, refreshSession]);
 
-  const playersMap = useMemo(
-    () => new Map(allPlayers.map((p) => [p.id, p])),
-    [allPlayers]
+  const playersMap = useMemo(() => {
+    const map = new Map(allPlayers.map((p) => [p.id, p]));
+    for (const sp of sessionPlayers) {
+      if (sp.player && !map.has(sp.player_id)) {
+        map.set(sp.player_id, sp.player);
+      }
+    }
+    return map;
+  }, [allPlayers, sessionPlayers]);
+
+  const mergedPlayers = useMemo(
+    () => Array.from(playersMap.values()),
+    [playersMap]
   );
 
   const getPlayerName = useCallback(
@@ -278,6 +292,11 @@ export function SessionRoomClient({
 
   const queueStats = useMemo(
     () => getPlayerQueueStats(sessionPlayers, matches),
+    [sessionPlayers, matches]
+  );
+
+  const nextUpPreview = useMemo(
+    () => getNextUpPreview(sessionPlayers, matches),
     [sessionPlayers, matches]
   );
 
@@ -1072,6 +1091,41 @@ export function SessionRoomClient({
                     Ronde {completedMatches.length + 1}
                   </h2>
 
+                  {nextUpPreview && (
+                    <div className="mt-4 rounded-2xl border border-white/[0.08] bg-[#070B14] p-3 text-left">
+                      <p className="mb-2 text-center font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#94A3B8]">
+                        Prediksi 4 Pemain
+                      </p>
+                      <div className="grid grid-cols-2 gap-1.5 landscape-nav:grid-cols-4">
+                        {nextUpPreview.nextPlayers.map((np) => {
+                          const p = playersMap.get(np.playerId);
+                          return (
+                            <div
+                              key={np.playerId}
+                              className="flex items-center justify-between gap-1.5 rounded-xl border border-white/[0.08] bg-[#0F1624] px-2.5 py-2"
+                            >
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <span
+                                  className="h-2 w-2 shrink-0 rounded-full"
+                                  style={{
+                                    backgroundColor:
+                                      p?.avatar_color ?? "#38BDF8",
+                                  }}
+                                />
+                                <span className="truncate text-xs font-bold text-white">
+                                  {getPlayerName(np.playerId)}
+                                </span>
+                              </div>
+                              <span className="shrink-0 font-mono text-[10px] tabular-nums text-[#94A3B8]">
+                                {np.matchesPlayed}x
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
                   <button
                     type="button"
                     disabled={
@@ -1095,14 +1149,16 @@ export function SessionRoomClient({
               )
             )}
 
-            {/* Waiting Bench */}
-            {restingPlayers.length > 0 && (
-              <div className="rounded-2xl border border-white/[0.06] bg-[#0F1624]/70 p-4">
-                <div className="mb-2.5 flex items-center justify-between">
-                  <span className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#8B9BB4]">
-                    {activeMatch ? "Bench / Antri" : "Siap Main"} (
-                    {restingPlayers.length})
-                  </span>
+            {/* Next Up Preview & Waiting Bench */}
+            {activeMatch && nextUpPreview && restingPlayers.length > 0 ? (
+              <div className="rounded-2xl border border-white/[0.08] bg-[#0F1624]/80 p-4">
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="h-2 w-2 rounded-full bg-[#D4FF00]" />
+                    <span className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#CBD5E1]">
+                      Next Up • Ronde {nextUpPreview.nextRoundNumber}
+                    </span>
+                  </div>
                   <button
                     type="button"
                     onClick={() => handleTabChange("players")}
@@ -1111,32 +1167,149 @@ export function SessionRoomClient({
                     + Telat
                   </button>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {restingPlayers.map((sp) => {
-                    const q = queueStats.get(sp.player_id);
+
+                <div className="grid grid-cols-2 gap-2 landscape-nav:grid-cols-4">
+                  {nextUpPreview.nextPlayers.map((np) => {
+                    const p = playersMap.get(np.playerId);
+                    const isEntering = !np.isOnCourtNow;
                     return (
                       <div
-                        key={sp.id}
-                        className="flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#070B14] px-3 py-1 text-xs"
+                        key={np.playerId}
+                        className={`rounded-xl border px-3 py-2.5 transition ${
+                          isEntering
+                            ? "border-[#D4FF00]/30 bg-[#D4FF00]/[0.06]"
+                            : "border-white/[0.08] bg-[#070B14]"
+                        }`}
                       >
-                        <span
-                          className="h-2 w-2 rounded-full"
-                          style={{
-                            backgroundColor:
-                              sp.player?.avatar_color ?? "#38BDF8",
-                          }}
-                        />
-                        <span className="font-bold text-white">
-                          {getPlayerName(sp.player_id)}
-                        </span>
-                        <span className="font-mono text-[10px] text-[#64748B]">
-                          {q?.matchesPlayed ?? 0}x
-                        </span>
+                        <div className="flex items-center justify-between gap-1.5">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span
+                              className="h-2 w-2 shrink-0 rounded-full"
+                              style={{
+                                backgroundColor: p?.avatar_color ?? "#38BDF8",
+                              }}
+                            />
+                            <span className="truncate text-xs font-extrabold text-white">
+                              {getPlayerName(np.playerId)}
+                            </span>
+                          </div>
+                          <span className="shrink-0 font-mono text-[10px] tabular-nums text-[#94A3B8]">
+                            {np.matchesPlayed}x
+                          </span>
+                        </div>
+                        <div className="mt-1.5">
+                          <span
+                            className={`inline-flex rounded-full px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wide ${
+                              isEntering
+                                ? "bg-[#D4FF00]/15 text-[#D4FF00]"
+                                : "bg-[#38BDF8]/12 text-[#38BDF8]"
+                            }`}
+                          >
+                            {np.reasonLabel}
+                          </span>
+                        </div>
                       </div>
                     );
                   })}
                 </div>
+
+                {nextUpPreview.waitingBench.length > 0 && (
+                  <div className="mt-3 border-t border-white/[0.06] pt-2.5">
+                    <p className="mb-2 font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#94A3B8]">
+                      Antre Berikutnya ({nextUpPreview.waitingBench.length})
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {nextUpPreview.waitingBench.map((wp) => {
+                        const p = playersMap.get(wp.playerId);
+                        return (
+                          <div
+                            key={wp.playerId}
+                            className="flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#070B14] px-2.5 py-1 text-xs"
+                          >
+                            <span
+                              className="h-2 w-2 rounded-full"
+                              style={{
+                                backgroundColor: p?.avatar_color ?? "#38BDF8",
+                              }}
+                            />
+                            <span className="font-bold text-white">
+                              {getPlayerName(wp.playerId)}
+                            </span>
+                            <span className="font-mono text-[10px] tabular-nums text-[#94A3B8]">
+                              {wp.matchesPlayed}x
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
+            ) : (
+              restingPlayers.length > 0 && (
+                <div className="rounded-2xl border border-white/[0.06] bg-[#0F1624]/70 p-4">
+                  <div className="mb-2.5 flex items-center justify-between">
+                    <span className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#94A3B8]">
+                      {activeMatch
+                        ? "Bench / Antri"
+                        : nextUpPreview && nextUpPreview.waitingBench.length > 0
+                          ? "Antre Berikutnya"
+                          : "Siap Main"}{" "}
+                      (
+                      {!activeMatch &&
+                      nextUpPreview &&
+                      nextUpPreview.waitingBench.length > 0
+                        ? nextUpPreview.waitingBench.length
+                        : restingPlayers.length}
+                      )
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleTabChange("players")}
+                      className="font-mono text-[11px] font-bold text-[#D4FF00] hover:underline"
+                    >
+                      + Telat
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(!activeMatch &&
+                    nextUpPreview &&
+                    nextUpPreview.waitingBench.length > 0
+                      ? nextUpPreview.waitingBench.map((wp) => ({
+                          id: wp.playerId,
+                          playerId: wp.playerId,
+                          color:
+                            playersMap.get(wp.playerId)?.avatar_color ??
+                            "#38BDF8",
+                          matchesPlayed: wp.matchesPlayed,
+                        }))
+                      : restingPlayers.map((sp) => ({
+                          id: sp.id,
+                          playerId: sp.player_id,
+                          color: sp.player?.avatar_color ?? "#38BDF8",
+                          matchesPlayed:
+                            queueStats.get(sp.player_id)?.matchesPlayed ?? 0,
+                        }))
+                    ).map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#070B14] px-3 py-1 text-xs"
+                      >
+                        <span
+                          className="h-2 w-2 rounded-full"
+                          style={{ backgroundColor: item.color }}
+                        />
+                        <span className="font-bold text-white">
+                          {getPlayerName(item.playerId)}
+                        </span>
+                        <span className="font-mono text-[10px] tabular-nums text-[#94A3B8]">
+                          {item.matchesPlayed}x
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )
             )}
           </div>
         )}
@@ -1271,11 +1444,8 @@ export function SessionRoomClient({
                             ? "text-amber-400"
                             : "text-[#94A3B8]";
 
-                  return (
-                    <div
-                      key={s.playerId}
-                      className="grid grid-cols-[2.25rem_1fr_3.3rem_3rem_3.2rem_2.4rem] items-center px-3.5 py-3 text-sm"
-                    >
+                  const rowContent = (
+                    <>
                       <span
                         className={`font-mono text-xs font-black tabular-nums ${rankColor}`}
                       >
@@ -1289,9 +1459,12 @@ export function SessionRoomClient({
                           {s.isMvp && (
                             <Crown className="h-3.5 w-3.5 shrink-0 text-[#D4FF00]" />
                           )}
+                          {s.matchesPlayed > 0 && (
+                            <ChevronRight className="hidden h-3.5 w-3.5 shrink-0 text-[#64748B] sm:block" />
+                          )}
                         </div>
                         {s.status !== "active" && (
-                          <span className="font-mono text-[10px] uppercase text-[#64748B]">
+                          <span className="font-mono text-[10px] uppercase text-[#94A3B8]">
                             {s.status === "paused" ? "Istirahat" : "Pulang"}
                           </span>
                         )}
@@ -1308,10 +1481,37 @@ export function SessionRoomClient({
                       <span className="text-right font-mono text-xs tabular-nums text-[#94A3B8]">
                         {s.matchesPlayed}
                       </span>
+                    </>
+                  );
+
+                  if (s.matchesPlayed > 0) {
+                    return (
+                      <button
+                        key={s.playerId}
+                        type="button"
+                        onClick={() => setStatsPlayerId(s.playerId)}
+                        className="grid w-full grid-cols-[2.25rem_1fr_3.3rem_3rem_3.2rem_2.4rem] items-center px-3.5 py-3 text-left text-sm transition hover:bg-white/[0.04] active:bg-white/[0.06]"
+                      >
+                        {rowContent}
+                      </button>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={s.playerId}
+                      className="grid grid-cols-[2.25rem_1fr_3.3rem_3rem_3.2rem_2.4rem] items-center px-3.5 py-3 text-sm"
+                    >
+                      {rowContent}
                     </div>
                   );
                 })}
               </div>
+              {standings.some((s) => s.matchesPlayed > 0) && (
+                <p className="border-t border-white/[0.05] px-3.5 py-2 text-center font-mono text-[10px] text-[#94A3B8]">
+                  Tap nama pemain untuk detail partner &amp; head-to-head sesi ini
+                </p>
+              )}
             </div>
 
             {/* Copy WhatsApp Recap (shown on bottom only for live sessions; completed sessions have it in Recap Hero) */}
@@ -1907,6 +2107,18 @@ export function SessionRoomClient({
         onClose={() => setScoringInfoOpen(false)}
         targetPoints={session.target_points}
         minMatchesForMvp={minMatchesForMvp}
+      />
+
+      {/* Session-Scoped Player Profile Stats Modal */}
+      <PlayerStatsModal
+        open={statsPlayerId !== null}
+        onClose={() => setStatsPlayerId(null)}
+        playerId={statsPlayerId}
+        players={mergedPlayers}
+        matches={matches}
+        sessions={[session]}
+        scopeLabel={`Sesi: ${session.title}`}
+        onSelectPlayer={setStatsPlayerId}
       />
 
       {/* Admin Force-Reopen Modal (Master PIN escape hatch for locked sessions) */}

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { generateNextAmericanoMatch, lineupSignature } from "./americano";
+import {
+  generateNextAmericanoMatch,
+  getNextUpPreview,
+  lineupSignature,
+} from "./americano";
 import { computeSessionStandings } from "./standings";
 import { formatWhatsAppRecap } from "./whatsapp";
 import { formatPlayerName } from "./format";
@@ -751,5 +755,190 @@ describe("Standings (Avg Points + MVP Threshold) & WhatsApp Recap", () => {
     });
     // Swapped first server ("B")
     expect(getServeState(10, 10, 21, "B").servingTeam).toBe("B");
+  });
+
+  describe("getNextUpPreview", () => {
+    it("shows both bench players first with 'Baru masuk' for 6 players during R1", () => {
+      const { sessionPlayers } = makePlayers(6);
+      const matches: Match[] = [
+        {
+          id: "m1",
+          session_id: "s1",
+          round_number: 1,
+          court_number: 1,
+          team_a_p1: "p1",
+          team_a_p2: "p2",
+          team_b_p1: "p3",
+          team_b_p2: "p4",
+          score_a: 3,
+          score_b: 2,
+          status: "playing",
+          created_at: "",
+          completed_at: null,
+        },
+      ];
+
+      const preview = getNextUpPreview(sessionPlayers, matches);
+      expect(preview).not.toBeNull();
+      expect(preview!.nextRoundNumber).toBe(2);
+      expect(preview!.nextPlayers).toHaveLength(4);
+      expect(preview!.waitingBench).toHaveLength(0);
+
+      // First two entries are the bench players entering
+      expect(preview!.nextPlayers[0]).toMatchObject({
+        tier: 0,
+        isOnCourtNow: false,
+        reasonLabel: "Baru masuk",
+      });
+      expect(preview!.nextPlayers[1]).toMatchObject({
+        tier: 0,
+        isOnCourtNow: false,
+        reasonLabel: "Baru masuk",
+      });
+      expect(
+        preview!.nextPlayers.slice(0, 2).map((p) => p.playerId).sort()
+      ).toEqual(["p5", "p6"]);
+
+      // Last two entries are on-court players staying
+      expect(preview!.nextPlayers[2]).toMatchObject({
+        tier: 2,
+        isOnCourtNow: true,
+        reasonLabel: "Lanjut",
+      });
+      expect(preview!.nextPlayers[3]).toMatchObject({
+        tier: 2,
+        isOnCourtNow: true,
+        reasonLabel: "Lanjut",
+      });
+    });
+
+    it("computes accurate satOutRounds and waitingBench for 9 players during R3", () => {
+      const { sessionPlayers } = makePlayers(9);
+      const matches: Match[] = [
+        {
+          id: "m1",
+          session_id: "s1",
+          round_number: 1,
+          court_number: 1,
+          team_a_p1: "p1",
+          team_a_p2: "p2",
+          team_b_p1: "p3",
+          team_b_p2: "p4",
+          score_a: 11,
+          score_b: 10,
+          status: "completed",
+          created_at: "",
+          completed_at: "",
+        },
+        {
+          id: "m2",
+          session_id: "s1",
+          round_number: 2,
+          court_number: 1,
+          team_a_p1: "p5",
+          team_a_p2: "p6",
+          team_b_p1: "p7",
+          team_b_p2: "p8",
+          score_a: 12,
+          score_b: 9,
+          status: "completed",
+          created_at: "",
+          completed_at: "",
+        },
+        {
+          id: "m3",
+          session_id: "s1",
+          round_number: 3,
+          court_number: 1,
+          team_a_p1: "p9",
+          team_a_p2: "p1",
+          team_b_p1: "p2",
+          team_b_p2: "p3",
+          score_a: 5,
+          score_b: 4,
+          status: "playing",
+          created_at: "",
+          completed_at: null,
+        },
+      ];
+
+      const preview = getNextUpPreview(sessionPlayers, matches);
+      expect(preview).not.toBeNull();
+      expect(preview!.nextRoundNumber).toBe(4);
+      expect(preview!.nextPlayers).toHaveLength(4);
+      // Clique-Break Auto-Mix keeps Tier-2 p9 on court to break R2's {p5,p6,p7,p8} clique,
+      // so 3 bench players enter and 2 remain on waitingBench.
+      expect(preview!.waitingBench).toHaveLength(2);
+      expect(preview!.nextPlayers.slice(0, 3).every((p) => !p.isOnCourtNow)).toBe(
+        true
+      );
+      expect(preview!.nextPlayers[3]).toMatchObject({
+        playerId: "p9",
+        isOnCourtNow: true,
+        reasonLabel: "Lanjut",
+      });
+
+      // p4 played R1, rested R2 & R3 -> satOutRounds === 2 and must be next up
+      const p4 = preview!.nextPlayers.find((p) => p.playerId === "p4");
+      expect(p4).toBeDefined();
+      expect(p4!.satOutRounds).toBe(2);
+      expect(p4!.reasonLabel).toBe("Tunggu 2r");
+      expect(p4!.isOnCourtNow).toBe(false);
+
+      // p5-p8 played R2, rested R3 -> satOutRounds === 1
+      const p5 = [...preview!.nextPlayers, ...preview!.waitingBench].find(
+        (p) => p.playerId === "p5"
+      );
+      expect(p5).toBeDefined();
+      expect(p5!.satOutRounds).toBe(1);
+      expect(p5!.reasonLabel).toBe("Siap masuk");
+    });
+
+    it("is deterministic and unaffected by live score changes on the active match", () => {
+      const { sessionPlayers } = makePlayers(7);
+      const baseMatches: Match[] = [
+        {
+          id: "m1",
+          session_id: "s1",
+          round_number: 1,
+          court_number: 1,
+          team_a_p1: "p1",
+          team_a_p2: "p2",
+          team_b_p1: "p3",
+          team_b_p2: "p4",
+          score_a: 11,
+          score_b: 10,
+          status: "completed",
+          created_at: "",
+          completed_at: "",
+        },
+        {
+          id: "m2",
+          session_id: "s1",
+          round_number: 2,
+          court_number: 1,
+          team_a_p1: "p5",
+          team_a_p2: "p6",
+          team_b_p1: "p7",
+          team_b_p2: "p1",
+          score_a: 0,
+          score_b: 0,
+          status: "playing",
+          created_at: "",
+          completed_at: null,
+        },
+      ];
+      const updatedScoreMatches: Match[] = [
+        baseMatches[0],
+        { ...baseMatches[1], score_a: 14, score_b: 5 },
+      ];
+
+      const a = getNextUpPreview(sessionPlayers, baseMatches);
+      const b = getNextUpPreview(sessionPlayers, baseMatches);
+      const c = getNextUpPreview(sessionPlayers, updatedScoreMatches);
+
+      expect(a).toEqual(b);
+      expect(a).toEqual(c);
+    });
   });
 });
