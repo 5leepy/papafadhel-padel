@@ -424,7 +424,7 @@ export function FullScreenScoreboard({
         <div
           className={`pointer-events-none flex items-center gap-3 text-[11px] font-medium ${
             isA ? "text-[#7DD3FC]/75" : "text-[#FDA4AF]/75"
-          }`}
+          } ${totalPoints === 0 ? "landscape-compact:opacity-0" : ""}`}
         >
           <span>Tap layar +1</span>
           <span>•</span>
@@ -437,8 +437,10 @@ export function FullScreenScoreboard({
           onClick={() => applyDelta(team, -1)}
           disabled={score === 0}
           aria-label={`Kurangi skor Tim ${team}`}
-          className={`absolute bottom-3 ${
-            team === panelOrder[0] ? "left-3" : "right-3"
+          className={`absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] ${
+            team === panelOrder[0]
+              ? "left-[max(0.75rem,env(safe-area-inset-left))]"
+              : "right-[max(0.75rem,env(safe-area-inset-right))]"
           } flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-black/25 text-white/70 transition hover:bg-black/45 hover:text-white disabled:opacity-25`}
         >
           <RotateCcw className="h-4 w-4" />
@@ -454,7 +456,7 @@ export function FullScreenScoreboard({
       style={{ touchAction: "none" }}
     >
       {/* Top floating bar */}
-      <div className="z-20 flex items-center justify-between gap-2 border-b border-white/10 bg-[#070B14]/92 px-3 py-2 backdrop-blur-md pt-safe">
+      <div className="z-20 flex items-center justify-between gap-2 border-b border-white/10 bg-[#070B14]/92 px-safe py-2 backdrop-blur-md pt-safe landscape-compact:py-1.5">
         <div className="flex items-center gap-2">
           <span className="rounded-lg bg-[#D4FF00]/15 px-2.5 py-1 font-mono text-xs font-extrabold tracking-wide text-[#D4FF00]">
             R{String(roundNumber).padStart(2, "0")}

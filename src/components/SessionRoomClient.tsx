@@ -629,19 +629,19 @@ export function SessionRoomClient({
   };
 
   return (
-    <div className="court-backdrop mx-auto flex min-h-dvh w-full max-w-xl flex-col pb-24">
+    <div className="court-backdrop mx-auto flex min-h-dvh w-full max-w-xl flex-col pb-24 landscape-nav:max-w-none landscape-nav:pb-6 landscape-nav:pl-[calc(76px+env(safe-area-inset-left))] landscape-nav:pr-[env(safe-area-inset-right)]">
       {/* Minimal Crisp Header */}
-      <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#070B14]/90 px-4 py-3 backdrop-blur-md pt-safe">
-        <div className="flex items-center justify-between gap-2">
+      <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#070B14]/90 px-4 py-3 backdrop-blur-md pt-safe landscape-compact:py-1.5">
+        <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2.5">
             <Link
               href="/"
               aria-label="Kembali ke beranda"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-[#0F1624] text-[#8B9BB4] transition hover:text-white"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-[#0F1624] text-[#8B9BB4] transition hover:text-white landscape-compact:h-8 landscape-compact:w-8"
             >
               <ArrowLeft className="h-4 w-4" />
             </Link>
-            <div className="min-w-0">
+            <div className="min-w-0 landscape-compact:flex landscape-compact:items-baseline landscape-compact:gap-2.5">
               <div className="flex items-center gap-1.5">
                 <span
                   className={`h-1.5 w-1.5 shrink-0 rounded-full ${
@@ -654,7 +654,7 @@ export function SessionRoomClient({
                   {session.title}
                 </h1>
               </div>
-              <p className="font-mono text-[10px] uppercase tracking-wider text-[#64748B]">
+              <p className="truncate font-mono text-[10px] uppercase tracking-wider text-[#64748B]">
                 {session.target_points} PTS •{" "}
                 {isCompleted
                   ? `${sessionPlayers.length} PEMAIN`
@@ -669,7 +669,7 @@ export function SessionRoomClient({
               type="button"
               onClick={() => setShareQrOpen(true)}
               aria-label="Bagikan & QR sesi"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-[#0F1624] text-[#CBD5E1] transition hover:border-[#D4FF00]/40 hover:text-[#D4FF00]"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-[#0F1624] text-[#CBD5E1] transition hover:border-[#D4FF00]/40 hover:text-[#D4FF00] landscape-compact:h-8 landscape-compact:w-8"
             >
               <QrCode className="h-4 w-4" />
             </button>
@@ -685,7 +685,7 @@ export function SessionRoomClient({
                     setPinModalOpen(true);
                   }
                 }}
-                className={`flex h-9 items-center gap-1.5 rounded-full px-3 font-mono text-[11px] font-bold transition ${
+                className={`flex h-9 items-center gap-1.5 rounded-full px-3 font-mono text-[11px] font-bold transition landscape-compact:h-8 ${
                   canEdit
                     ? "border border-[#D4FF00]/35 bg-[#D4FF00]/12 text-[#D4FF00]"
                     : "border border-white/15 bg-[#0F1624] text-amber-300"
@@ -709,7 +709,7 @@ export function SessionRoomClient({
               type="button"
               onClick={() => setSettingsModalOpen(true)}
               aria-label="Pengaturan sesi"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-[#0F1624] text-[#8B9BB4] transition hover:text-white"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-[#0F1624] text-[#8B9BB4] transition hover:text-white landscape-compact:h-8 landscape-compact:w-8"
             >
               <MoreHorizontal className="h-4 w-4" />
             </button>
@@ -718,10 +718,10 @@ export function SessionRoomClient({
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 px-4 pt-5">
+      <main className="mx-auto w-full max-w-3xl flex-1 px-4 pt-5 landscape-compact:pt-3">
         {/* ================= TAB 1: COURT ================= */}
         {effectiveTab === "court" && (
-          <div className="space-y-4">
+          <div className="space-y-4 landscape-compact:space-y-2.5">
             {session.status === "completed" && (
               <div className="flex items-center justify-between rounded-2xl border border-white/10 bg-[#0F1624] px-4 py-3.5">
                 <div>
@@ -861,7 +861,7 @@ export function SessionRoomClient({
                             key={team}
                             onPointerDown={(e) => onInlinePointerDown(team, e)}
                             onPointerUp={(e) => onInlinePointerUp(team, e)}
-                            className={`relative flex cursor-pointer flex-col items-center justify-between bg-gradient-to-b to-transparent px-3 pb-4 pt-5 text-center transition ${
+                            className={`relative flex cursor-pointer flex-col items-center justify-between bg-gradient-to-b to-transparent px-3 pb-4 pt-5 text-center transition landscape-compact:pb-2.5 landscape-compact:pt-3 ${
                               isA
                                 ? "from-[#38BDF8]/[0.12] active:bg-[#38BDF8]/20"
                                 : "from-[#FB7185]/[0.12] active:bg-[#FB7185]/20"
@@ -884,7 +884,7 @@ export function SessionRoomClient({
                             </div>
 
                             {/* Serve Badge + Dots (read-only once match starts) */}
-                            <div className="mt-2.5 flex h-6 items-center justify-center">
+                            <div className="mt-2.5 flex h-6 items-center justify-center landscape-compact:mt-1.5">
                               {isServing ? (
                                 <span className="pointer-events-none inline-flex items-center gap-1.5 rounded-full border border-[#D4FF00]/40 bg-[#D4FF00]/12 px-2.5 py-0.5 font-mono text-[10px] font-black text-[#D4FF00]">
                                   <span>
@@ -913,7 +913,7 @@ export function SessionRoomClient({
                               )}
                             </div>
 
-                            <p className="my-3.5 font-mono text-7xl font-black leading-none tabular-nums text-white">
+                            <p className="my-3.5 font-mono text-7xl font-black leading-none tabular-nums text-white landscape-compact:my-1.5 landscape-compact:text-5xl">
                               <NumberFlow value={score} willChange />
                             </p>
 
@@ -973,61 +973,63 @@ export function SessionRoomClient({
                   />
                 </div>
 
-                {/* Compact Tool Strip */}
-                <div className="grid grid-cols-3 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!requirePin()) return;
-                      setQuickScoreOpen(true);
-                    }}
-                    className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#0F1624] py-3 text-xs font-bold text-[#CBD5E1] transition hover:border-white/20 hover:text-white"
-                  >
-                    <SlidersHorizontal className="h-3.5 w-3.5 text-[#D4FF00]" />
-                    <span>Quick 21</span>
-                  </button>
+                {/* Compact Tool Strip + Finish CTA (single row in landscape) */}
+                <div className="space-y-2.5 landscape-nav:flex landscape-nav:items-stretch landscape-nav:gap-2 landscape-nav:space-y-0">
+                  <div className="grid grid-cols-3 gap-2 landscape-nav:shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!requirePin()) return;
+                        setQuickScoreOpen(true);
+                      }}
+                      className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#0F1624] py-3 text-xs font-bold text-[#CBD5E1] transition hover:border-white/20 hover:text-white landscape-nav:px-3 landscape-compact:py-2"
+                    >
+                      <SlidersHorizontal className="h-3.5 w-3.5 text-[#D4FF00]" />
+                      <span>Quick 21</span>
+                    </button>
 
-                  <button
-                    type="button"
-                    disabled={busyAction === "reshuffle"}
-                    onClick={handleReshuffleActiveMatch}
-                    className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#0F1624] py-3 text-xs font-bold text-[#CBD5E1] transition hover:border-white/20 hover:text-white disabled:opacity-40"
-                  >
-                    <Shuffle className="h-3.5 w-3.5 text-[#38BDF8]" />
-                    <span>Acak</span>
-                  </button>
+                    <button
+                      type="button"
+                      disabled={busyAction === "reshuffle"}
+                      onClick={handleReshuffleActiveMatch}
+                      className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#0F1624] py-3 text-xs font-bold text-[#CBD5E1] transition hover:border-white/20 hover:text-white disabled:opacity-40 landscape-nav:px-3 landscape-compact:py-2"
+                    >
+                      <Shuffle className="h-3.5 w-3.5 text-[#38BDF8]" />
+                      <span>Acak</span>
+                    </button>
 
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!requirePin()) return;
+                        setSwapModalOpen(true);
+                      }}
+                      className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#0F1624] py-3 text-xs font-bold text-[#CBD5E1] transition hover:border-white/20 hover:text-white landscape-nav:px-3 landscape-compact:py-2"
+                    >
+                      <ArrowLeftRight className="h-3.5 w-3.5 text-[#FB7185]" />
+                      <span>Tukar</span>
+                    </button>
+                  </div>
+
+                  {/* Finish CTA */}
                   <button
                     type="button"
-                    onClick={() => {
-                      if (!requirePin()) return;
-                      setSwapModalOpen(true);
-                    }}
-                    className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#0F1624] py-3 text-xs font-bold text-[#CBD5E1] transition hover:border-white/20 hover:text-white"
+                    disabled={busyAction === "complete-match"}
+                    onClick={() => handleCompleteActiveMatch()}
+                    className={`flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-sm font-black uppercase tracking-wider transition active:scale-[0.99] disabled:opacity-50 landscape-nav:flex-1 landscape-compact:py-2.5 ${
+                      activeMatch.score_a + activeMatch.score_b >=
+                      session.target_points
+                        ? "bg-[#D4FF00] text-[#070B14] shadow-lg shadow-[#D4FF00]/20"
+                        : "border border-white/10 bg-[#162033] text-white hover:bg-white/15"
+                    }`}
                   >
-                    <ArrowLeftRight className="h-3.5 w-3.5 text-[#FB7185]" />
-                    <span>Tukar</span>
+                    <CheckCircle2 className="h-4 w-4" />
+                    {activeMatch.score_a + activeMatch.score_b >=
+                    session.target_points
+                      ? `Selesai Ronde ${activeMatch.round_number} (${activeMatch.score_a}–${activeMatch.score_b})`
+                      : `Simpan Skor (${activeMatch.score_a}–${activeMatch.score_b})`}
                   </button>
                 </div>
-
-                {/* Finish CTA */}
-                <button
-                  type="button"
-                  disabled={busyAction === "complete-match"}
-                  onClick={() => handleCompleteActiveMatch()}
-                  className={`flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-sm font-black uppercase tracking-wider transition active:scale-[0.99] disabled:opacity-50 ${
-                    activeMatch.score_a + activeMatch.score_b >=
-                    session.target_points
-                      ? "bg-[#D4FF00] text-[#070B14] shadow-lg shadow-[#D4FF00]/20"
-                      : "border border-white/10 bg-[#162033] text-white hover:bg-white/15"
-                  }`}
-                >
-                  <CheckCircle2 className="h-4 w-4" />
-                  {activeMatch.score_a + activeMatch.score_b >=
-                  session.target_points
-                    ? `Selesai Ronde ${activeMatch.round_number} (${activeMatch.score_a}–${activeMatch.score_b})`
-                    : `Simpan Skor (${activeMatch.score_a}–${activeMatch.score_b})`}
-                </button>
               </>
             ) : (
               session.status === "active" && (

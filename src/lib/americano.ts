@@ -9,9 +9,11 @@
  *   - Tier 3: Cooldown (>= 2 consecutive rounds played; only selected if Tiers 0–2 have < 4 players)
  *
  * Additional mechanics:
- *   - Light Auto-Mix (8+ / 4k players): keeps 1-play / 1-rest rhythm until a locked 4-player clique
- *     exhausts fresh partner splits (minPrimaryPartnerRepeats >= 2) with no recent back-to-back,
- *     then performs a single balanced cross-swap with Tier 2.
+ *   - Clique-Break Auto-Mix (8+ players): when the top primary 4-player group overlaps >= 3 players
+ *     with 2 rounds ago and nobody just played back-to-back, performs a single balanced cross-swap
+ *     with Tier 2 (only swapping players with Tier 1 & roundsWaited === 2) to reduce same-court repeats.
+ *   - Cross-Swap Acak Ulang (6+ players): when `excludeSignatures` is provided and primary splits are
+ *     exhausted, appends 1-player Tier 2 cross-swap candidates so reshuffling genuinely changes players.
  *   - Subtle Team-Strength Balancing: active after >= 2 completed matches in the current session,
  *     adds a capped penalty (max +35) proportional to team avg-point gap so (#1+#4) vs (#2+#3)
  *     is preferred over (#1+#2) vs (#3+#4), without overriding partner-repeat (+100) or queue tiers.
@@ -35,6 +37,21 @@ interface PlayerHistory {
 
 function pairKey(a: string, b: string): string {
   return a < b ? `${a}|${b}` : `${b}|${a}`;
+}
+
+function countSameCourtRepeats(
+  four: [string, string, string, string],
+  partnerCounts: Map<string, number>,
+  opponentCounts: Map<string, number>
+): number {
+  let total = 0;
+  for (let i = 0; i < 4; i++) {
+    for (let j = i + 1; j < 4; j++) {
+      const k = pairKey(four[i], four[j]);
+      total += (partnerCounts.get(k) ?? 0) + (opponentCounts.get(k) ?? 0);
+    }
+  }
+  return total;
 }
 
 export function lineupSignature(
@@ -313,10 +330,11 @@ function compareQueueBucket(a: RankedPlayer, b: RankedPlayer): number {
  *   preventing double rests while others play back-to-back.
  * - Fatigue cap: players with 2+ consecutive matches enter cooldown (Tier 3),
  *   preventing late-joiner 3x-4x non-stop streaks.
- * - Light Auto-Mix (8 / 4k players): maintains 1-play / 1-rest rhythm until a
- *   locked 4-player clique exhausts all 3 unique partnerships, then performs a
- *   single balanced cross-swap so everyone gets to mix.
- * - Accepts `excludeSignatures` so "Acak Ulang" returns a genuinely different lineup.
+ * - Clique-Break Auto-Mix (8+ players): when the top primary group overlaps >= 3
+ *   players with 2 rounds ago and nobody just played back-to-back, performs a
+ *   single balanced cross-swap with Tier 2 to break repeating cliques early.
+ * - Accepts `excludeSignatures` so "Acak Ulang" returns a genuinely different lineup
+ *   (appending 1-player Tier 2 cross-swaps when primary splits are exhausted).
  */
 export function generateNextAmericanoMatch(
   sessionPlayers: SessionPlayer[],
@@ -452,99 +470,140 @@ export function generateNextAmericanoMatch(
 
   primaryCandidates.sort((x, y) => x.totalScore - y.totalScore);
 
-  // Light Auto-Mix for 8 (or 4k >= 8) players:
-  // If strict 1-play / 1-rest locks the exact same 4 players into a repeating clique
-  // where EVERY split forces both teams to repeat partners (minPrimaryPartnerRepeats >= 2),
-  // allow a single balanced 1-player cross-swap with Tier 2 (consecutivePlayed === 1)
-  // so the two cliques mix cleanly without causing frequent double rests or 3x streaks.
+  // Clique-Break Auto-Mix (8+ players):
+  // If the top primary 4-player group overlaps >= 3 players with 2 rounds ago and
+  // nobody just played back-to-back, allow a single balanced 1-player cross-swap
+  // with Tier 2 (consecutivePlayed === 1), only dropping players with Tier 1 &
+  // roundsWaited === 2 so Tier 0 newcomers and double-rested players stay locked.
   const allCandidates: { lineup: ProposedLineup; totalScore: number }[] = [];
+  const tier2Pool = ranked.filter((r) => r.tier === 2);
+  const bestPrimary = primaryCandidates[0];
+  let addedAutoMix = false;
 
-  const isLockedRestedClique =
-    activePlayers.length >= 8 &&
-    activePlayers.length % 4 === 0 &&
-    candidateFours.length === 1 &&
-    candidateFours[0].every((pid) => {
-      const r = rankedMap.get(pid)!;
+  const buildCrossSwapCandidates = (
+    baseFour: [string, string, string, string],
+    filterStrict: boolean
+  ): { lineup: ProposedLineup; totalScore: number }[] => {
+    const swappableIndices = [0, 1, 2, 3].filter((idx) => {
+      const r = rankedMap.get(baseFour[idx])!;
       return r.tier === 1 && r.roundsWaited === 2;
     });
+    if (swappableIndices.length === 0 || tier2Pool.length === 0) return [];
 
-  if (isLockedRestedClique) {
     const minPrimaryPartnerRepeats = Math.min(
       ...primaryCandidates.map((c) => c.partnerRepeats)
     );
-    const tier2Pool = ranked.filter((r) => r.tier === 2);
+    const primarySameCourtRepeats = countSameCourtRepeats(
+      baseFour,
+      partnerCounts,
+      opponentCounts
+    );
+    const results: { lineup: ProposedLineup; totalScore: number }[] = [];
 
-    // Check that the rested 4 is truly repeating the same 4-player clique from 2 rounds ago
+    for (const dropIdx of swappableIndices) {
+      const dropped = rankedMap.get(baseFour[dropIdx])!;
+      const keptThree = baseFour.filter((_, idx) => idx !== dropIdx);
+
+      for (const incoming of tier2Pool) {
+        const mixedFour = [...keptThree, incoming.playerId] as [
+          string,
+          string,
+          string,
+          string,
+        ];
+        if (filterStrict) {
+          const mixedSameCourtRepeats = countSameCourtRepeats(
+            mixedFour,
+            partnerCounts,
+            opponentCounts
+          );
+          if (mixedSameCourtRepeats >= primarySameCourtRepeats) continue;
+        }
+
+        const swapFairnessPenalty =
+          incoming.backToBackCount * 25 +
+          incoming.matchesPlayed * 10 +
+          dropped.doubleRestCount * 25 -
+          dropped.matchesPlayed * 10;
+
+        for (const [tA, tB] of threeSplitsOf(mixedFour)) {
+          const evaluated = evaluateSplit(
+            tA,
+            tB,
+            histories,
+            partnerCounts,
+            opponentCounts,
+            balance
+          );
+          if (
+            !filterStrict ||
+            evaluated.partnerRepeats <= minPrimaryPartnerRepeats
+          ) {
+            results.push({
+              lineup: evaluated.lineup,
+              totalScore:
+                evaluated.lineup.penalty + swapFairnessPenalty + rng() * 0.5,
+            });
+          }
+        }
+      }
+    }
+
+    results.sort((x, y) => x.totalScore - y.totalScore);
+    return results;
+  };
+
+  if (bestPrimary) {
+    const bestPrimaryFour: [string, string, string, string] = [
+      ...bestPrimary.lineup.teamA,
+      ...bestPrimary.lineup.teamB,
+    ];
+    const noRecentBackToBack = !ranked.some((r) => r.consecutivePlayed >= 2);
     const twoRoundsAgo = matches.find((m) => m.round_number === nextRound - 2);
-    const restedSet = new Set(candidateFours[0]);
-    const sameFourAsTwoRoundsAgo =
-      twoRoundsAgo !== undefined &&
-      [
+
+    if (
+      activePlayers.length >= 8 &&
+      noRecentBackToBack &&
+      tier2Pool.length > 0 &&
+      twoRoundsAgo !== undefined
+    ) {
+      const twoRoundsAgoSet = new Set([
         twoRoundsAgo.team_a_p1,
         twoRoundsAgo.team_a_p2,
         twoRoundsAgo.team_b_p1,
         twoRoundsAgo.team_b_p2,
-      ].every((pid) => restedSet.has(pid));
+      ]);
+      const overlapTwoAgo = bestPrimaryFour.filter((pid) =>
+        twoRoundsAgoSet.has(pid)
+      ).length;
 
-    // Avoid firing Auto-Mix if someone just played back-to-back in the previous round
-    const noRecentBackToBack = !ranked.some((r) => r.consecutivePlayed >= 2);
-
-    if (
-      sameFourAsTwoRoundsAgo &&
-      noRecentBackToBack &&
-      minPrimaryPartnerRepeats >= 2 &&
-      tier2Pool.length > 0
-    ) {
-      const restedFour = candidateFours[0];
-      const mixCandidates: { lineup: ProposedLineup; totalScore: number }[] =
-        [];
-
-      for (let dropIdx = 0; dropIdx < 4; dropIdx++) {
-        const dropped = rankedMap.get(restedFour[dropIdx])!;
-        const keptThree = restedFour.filter((_, idx) => idx !== dropIdx);
-
-        for (const incoming of tier2Pool) {
-          const mixedFour = [...keptThree, incoming.playerId] as [
-            string,
-            string,
-            string,
-            string,
-          ];
-          const swapFairnessPenalty =
-            incoming.backToBackCount * 25 +
-            incoming.matchesPlayed * 10 +
-            dropped.doubleRestCount * 25 -
-            dropped.matchesPlayed * 10;
-
-          for (const [tA, tB] of threeSplitsOf(mixedFour)) {
-            const evaluated = evaluateSplit(
-              tA,
-              tB,
-              histories,
-              partnerCounts,
-              opponentCounts,
-              balance
-            );
-            if (evaluated.partnerRepeats < minPrimaryPartnerRepeats) {
-              mixCandidates.push({
-                lineup: evaluated.lineup,
-                totalScore:
-                  evaluated.lineup.penalty + swapFairnessPenalty + rng() * 0.5,
-              });
-            }
-          }
+      if (overlapTwoAgo >= 3) {
+        const mixCandidates = buildCrossSwapCandidates(bestPrimaryFour, true);
+        if (mixCandidates.length > 0) {
+          allCandidates.push(...mixCandidates);
+          addedAutoMix = true;
         }
       }
-
-      if (mixCandidates.length > 0) {
-        mixCandidates.sort((x, y) => x.totalScore - y.totalScore);
-        allCandidates.push(...mixCandidates);
-      }
     }
-  }
 
-  for (const c of primaryCandidates) {
-    allCandidates.push({ lineup: c.lineup, totalScore: c.totalScore });
+    for (const c of primaryCandidates) {
+      allCandidates.push({ lineup: c.lineup, totalScore: c.totalScore });
+    }
+
+    // Unblock "Acak Ulang": once primary splits of a locked group are excluded,
+    // append 1-player Tier 2 cross-swaps so reshuffling can actually swap players.
+    if (
+      excluded.size > 0 &&
+      activePlayers.length >= 6 &&
+      tier2Pool.length > 0 &&
+      !addedAutoMix
+    ) {
+      const reshuffleCrossSwaps = buildCrossSwapCandidates(
+        bestPrimaryFour,
+        false
+      );
+      allCandidates.push(...reshuffleCrossSwaps);
+    }
   }
 
   // Prefer a lineup not in excluded signatures (for "Acak Ulang")

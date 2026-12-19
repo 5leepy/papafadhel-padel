@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { generateNextAmericanoMatch } from "./americano";
+import { generateNextAmericanoMatch, lineupSignature } from "./americano";
 import { computeSessionStandings } from "./standings";
 import { formatWhatsAppRecap } from "./whatsapp";
 import { formatPlayerName } from "./format";
@@ -218,28 +218,37 @@ describe("Fair Americano Rotation Engine", () => {
     expect(Math.max(...vals) - Math.min(...vals)).toBeLessThanOrEqual(1);
   });
 
-  it("maintains 1-1 rhythm for 8 players and auto-mixes groups after 6 rounds", () => {
+  it("auto-mixes 8-player groups early without repeating cliques 2 rounds apart", () => {
     const { sessionPlayers } = makePlayers(8);
     const matches: Match[] = [];
     const streak = new Map<string, number>();
     const restStreak = new Map<string, number>();
     const counts = new Map<string, number>();
     let firstGroup = new Set<string>();
-    let crossedGroups = false;
+    let firstCrossRound: number | null = null;
+    const roundGroups: Set<string>[] = [];
 
     for (let round = 1; round <= 12; round++) {
       const proposed = generateNextAmericanoMatch(sessionPlayers, matches, {
         rng: () => 0.15,
       })!;
       const four = [...proposed.teamA, ...proposed.teamB];
+      const groupSet = new Set(four);
       if (round === 1) {
-        firstGroup = new Set(four);
+        firstGroup = groupSet;
       } else {
         const inFirst = four.filter((id) => firstGroup.has(id)).length;
-        if (inFirst > 0 && inFirst < 4) {
-          crossedGroups = true;
+        if (firstCrossRound === null && inFirst > 0 && inFirst < 4) {
+          firstCrossRound = round;
         }
       }
+
+      if (round >= 3) {
+        const twoAgo = roundGroups[round - 3];
+        const exactRepeatTwoAgo = four.every((id) => twoAgo.has(id));
+        expect(exactRepeatTwoAgo).toBe(false);
+      }
+      roundGroups.push(groupSet);
 
       for (const sp of sessionPlayers) {
         const pid = sp.player_id;
@@ -248,21 +257,12 @@ describe("Fair Americano Rotation Engine", () => {
           streak.set(pid, nextStreak);
           restStreak.set(pid, 0);
           counts.set(pid, (counts.get(pid) ?? 0) + 1);
-          // Rounds 1-6 must be strictly 1-play / 1-rest
-          if (round <= 6) {
-            expect(nextStreak).toBe(1);
-          } else {
-            expect(nextStreak).toBeLessThanOrEqual(2);
-          }
+          expect(nextStreak).toBeLessThanOrEqual(2);
         } else {
           streak.set(pid, 0);
           const nextRest = (restStreak.get(pid) ?? 0) + 1;
           restStreak.set(pid, nextRest);
-          if (round <= 6) {
-            expect(nextRest).toBe(1);
-          } else {
-            expect(nextRest).toBeLessThanOrEqual(2);
-          }
+          expect(nextRest).toBeLessThanOrEqual(2);
         }
       }
 
@@ -283,8 +283,9 @@ describe("Fair Americano Rotation Engine", () => {
       });
     }
 
-    // Auto-mix must have broken the initial 4+4 clique lock
-    expect(crossedGroups).toBe(true);
+    // Clique-Break Auto-Mix must break the initial 4+4 lock early (by round 4)
+    expect(firstCrossRound).not.toBeNull();
+    expect(firstCrossRound!).toBeLessThanOrEqual(4);
     const vals = Array.from(counts.values());
     expect(Math.max(...vals) - Math.min(...vals)).toBeLessThanOrEqual(1);
   });
@@ -353,8 +354,8 @@ describe("Fair Americano Rotation Engine", () => {
           streak.set(pid, 0);
           const nextRest = (restStreak.get(pid) ?? 0) + 1;
           restStreak.set(pid, nextRest);
-          // At most 1 rest (or 2 only if 8-player auto-mix triggers late)
-          if (round <= 8) {
+          // At most 1 rest before 8 players are active; max 2 once auto-mix kicks in
+          if (round <= 4) {
             expect(nextRest).toBeLessThanOrEqual(1);
           } else {
             expect(nextRest).toBeLessThanOrEqual(2);
@@ -442,6 +443,166 @@ describe("Fair Americano Rotation Engine", () => {
     // Must split the two strong players (p1, p2) onto opposite teams
     expect(bTeamA.has("p1") && bTeamA.has("p2")).toBe(false);
     expect(bTeamA.has("p5") && bTeamA.has("p6")).toBe(false);
+  });
+
+  it("prevents clique lock in pf-8teg scenario (8 -> 9 at R2, Haidar paused R4-R8, 11 rounds)", () => {
+    const names = [
+      "Sami",
+      "Abdu",
+      "Nadir N",
+      "Suhel",
+      "Fahmi",
+      "Mamad",
+      "Haidar",
+      "Amar",
+    ];
+    const sessionPlayers: SessionPlayer[] = names.map((name, idx) => ({
+      id: `sp_${name}`,
+      session_id: "pf-8teg",
+      player_id: name,
+      status: "active",
+      joined_at_round: 1,
+      created_at: new Date(1000 + idx).toISOString(),
+    }));
+    const matches: Match[] = [];
+    const streak = new Map<string, number>();
+    const restStreak = new Map<string, number>();
+    const roundGroups: Set<string>[] = [];
+    const courtPairs = new Set<string>();
+
+    for (let round = 1; round <= 11; round++) {
+      if (round === 2) {
+        sessionPlayers.push({
+          id: "sp_Tufel",
+          session_id: "pf-8teg",
+          player_id: "Tufel",
+          status: "active",
+          joined_at_round: 2,
+          created_at: new Date(2000).toISOString(),
+        });
+      }
+      const haidar = sessionPlayers.find((sp) => sp.player_id === "Haidar")!;
+      if (round === 4) haidar.status = "paused";
+      if (round === 9) haidar.status = "active";
+
+      const proposed = generateNextAmericanoMatch(sessionPlayers, matches, {
+        rng: () => 0.12,
+      })!;
+      const four = [...proposed.teamA, ...proposed.teamB];
+      const groupSet = new Set(four);
+
+      if (round >= 3) {
+        const twoAgo = roundGroups[round - 3];
+        const exactRepeatTwoAgo = four.every((id) => twoAgo.has(id));
+        expect(exactRepeatTwoAgo).toBe(false);
+      }
+      roundGroups.push(groupSet);
+
+      for (let i = 0; i < 4; i++) {
+        for (let j = i + 1; j < 4; j++) {
+          const pair = [four[i], four[j]].sort().join("|");
+          courtPairs.add(pair);
+        }
+      }
+
+      for (const sp of sessionPlayers) {
+        if (sp.status !== "active") {
+          streak.set(sp.player_id, 0);
+          restStreak.set(sp.player_id, 0);
+          continue;
+        }
+        const pid = sp.player_id;
+        if (four.includes(pid)) {
+          const nextStreak = (streak.get(pid) ?? 0) + 1;
+          streak.set(pid, nextStreak);
+          restStreak.set(pid, 0);
+          expect(nextStreak).toBeLessThanOrEqual(2);
+        } else {
+          streak.set(pid, 0);
+          const nextRest = (restStreak.get(pid) ?? 0) + 1;
+          restStreak.set(pid, nextRest);
+          expect(nextRest).toBeLessThanOrEqual(2);
+        }
+      }
+
+      matches.push({
+        id: `m${round}`,
+        session_id: "pf-8teg",
+        round_number: round,
+        court_number: 1,
+        team_a_p1: proposed.teamA[0],
+        team_a_p2: proposed.teamA[1],
+        team_b_p1: proposed.teamB[0],
+        team_b_p2: proposed.teamB[1],
+        score_a: 11,
+        score_b: 10,
+        status: "completed",
+        created_at: new Date().toISOString(),
+        completed_at: new Date().toISOString(),
+      });
+    }
+
+    // Out of 36 total pairs across 9 players, yesterday only saw 26 (10 never met).
+    // With Clique-Break Auto-Mix, unique court-pair coverage should be significantly higher.
+    const totalPossiblePairs = (9 * 8) / 2;
+    const neverMetCount = totalPossiblePairs - courtPairs.size;
+    expect(neverMetCount).toBeLessThanOrEqual(5);
+  });
+
+  it("pulls a Tier 2 player on Acak Ulang when all 3 primary splits are excluded", () => {
+    const { sessionPlayers } = makePlayers(8);
+    // R1: p1,p2,p3,p4 played -> now Tier 1 (roundsWaited = 2)
+    // R2: p5,p6,p7,p8 played -> now Tier 2 (consecutivePlayed = 1)
+    const matches: Match[] = [
+      {
+        id: "m1",
+        session_id: "s1",
+        round_number: 1,
+        court_number: 1,
+        team_a_p1: "p1",
+        team_a_p2: "p2",
+        team_b_p1: "p3",
+        team_b_p2: "p4",
+        score_a: 11,
+        score_b: 10,
+        status: "completed",
+        created_at: "",
+        completed_at: "",
+      },
+      {
+        id: "m2",
+        session_id: "s1",
+        round_number: 2,
+        court_number: 1,
+        team_a_p1: "p5",
+        team_a_p2: "p6",
+        team_b_p1: "p7",
+        team_b_p2: "p8",
+        score_a: 11,
+        score_b: 10,
+        status: "completed",
+        created_at: "",
+        completed_at: "",
+      },
+    ];
+
+    const excluded = [
+      lineupSignature(["p1", "p2"], ["p3", "p4"]),
+      lineupSignature(["p1", "p3"], ["p2", "p4"]),
+      lineupSignature(["p1", "p4"], ["p2", "p3"]),
+    ];
+
+    const reshuffled = generateNextAmericanoMatch(sessionPlayers, matches, {
+      excludeSignatures: excluded,
+      rng: () => 0.1,
+    })!;
+
+    expect(excluded).not.toContain(reshuffled.signature);
+    const four = [...reshuffled.teamA, ...reshuffled.teamB];
+    const hasTier2Player = four.some((id) =>
+      ["p5", "p6", "p7", "p8"].includes(id)
+    );
+    expect(hasTier2Player).toBe(true);
   });
 });
 

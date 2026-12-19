@@ -67,9 +67,9 @@ export function ModalDialog({
         }
         pressedOutsideRef.current = false;
       }}
-      className={`m-auto w-[calc(100%-2rem)] ${maxWidthClass} rounded-2xl border border-white/10 bg-[#0F1624] p-0 text-[#F8FAFC] shadow-2xl open:flex open:flex-col open:animate-in open:fade-in-0 open:zoom-in-95 duration-150 max-h-[85dvh]`}
+      className={`m-auto w-[calc(100%-2rem)] ${maxWidthClass} rounded-2xl border border-white/10 bg-[#0F1624] p-0 text-[#F8FAFC] shadow-2xl open:flex open:flex-col open:animate-in open:fade-in-0 open:zoom-in-95 duration-150 max-h-[85dvh] landscape-compact:max-h-[92dvh]`}
     >
-      <div className="flex shrink-0 items-start justify-between gap-3 border-b border-white/[0.08] px-5 py-4">
+      <div className="flex shrink-0 items-start justify-between gap-3 border-b border-white/[0.08] px-5 py-4 landscape-compact:py-2.5">
         <div className="min-w-0">
           <h2 id={titleId} className="text-base font-extrabold tracking-tight text-white">
             {title}
@@ -87,7 +87,7 @@ export function ModalDialog({
           <X className="h-4 w-4" />
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4 landscape-compact:py-3">
         {children}
       </div>
     </dialog>

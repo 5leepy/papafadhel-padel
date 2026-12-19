@@ -2,6 +2,8 @@
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
+@custom-variant landscape-nav (@media (orientation: landscape) and (min-width: 560px));
+@custom-variant landscape-compact (@media (orientation: landscape) and (max-height: 540px));
 
 :root,
 .dark {
@@ -110,10 +112,23 @@ dialog::backdrop {
   font-variant-numeric: tabular-nums;
 }
 
-.pb-safe {
+@utility pb-safe {
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }
 
-.pt-safe {
+@utility pt-safe {
   padding-top: max(0.75rem, env(safe-area-inset-top));
+}
+
+@utility pl-safe {
+  padding-left: max(0.75rem, env(safe-area-inset-left));
+}
+
+@utility pr-safe {
+  padding-right: max(0.75rem, env(safe-area-inset-right));
+}
+
+@utility px-safe {
+  padding-left: max(0.75rem, env(safe-area-inset-left));
+  padding-right: max(0.75rem, env(safe-area-inset-right));
 }

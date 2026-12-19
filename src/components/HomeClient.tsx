@@ -205,9 +205,9 @@ export function HomeClient({
 
   return (
     <div className="court-backdrop min-h-dvh">
-      <div className="mx-auto flex min-h-dvh w-full max-w-xl flex-col px-4 pb-14 pt-7">
+      <div className="mx-auto flex min-h-dvh w-full max-w-xl flex-col px-4 pb-14 pt-7 landscape-nav:max-w-3xl landscape-nav:px-safe landscape-compact:pb-8 landscape-compact:pt-4">
         {/* Editorial Sport Header */}
-        <header className="flex items-end justify-between gap-4 border-b border-white/[0.08] pb-5">
+        <header className="flex items-end justify-between gap-4 border-b border-white/[0.08] pb-5 landscape-compact:pb-3">
           <div>
             <div className="flex items-center gap-2">
               <span className="inline-block h-2 w-2 rounded-full bg-[#D4FF00]" />
@@ -215,7 +215,7 @@ export function HomeClient({
                 AMERICANO • 21 PTS
               </span>
             </div>
-            <h1 className="mt-1.5 text-3xl font-black tracking-[-0.03em] text-white">
+            <h1 className="mt-1.5 text-3xl font-black tracking-[-0.03em] text-white landscape-compact:text-2xl">
               PAPAFADHEL
             </h1>
           </div>
