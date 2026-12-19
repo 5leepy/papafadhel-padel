@@ -207,26 +207,26 @@ export function HomeClient({
     <div className="court-backdrop min-h-dvh">
       <div className="mx-auto flex min-h-dvh w-full max-w-xl flex-col px-4 pb-14 pt-7 landscape-nav:max-w-3xl landscape-nav:px-safe landscape-compact:pb-8 landscape-compact:pt-4">
         {/* Editorial Sport Header */}
-        <header className="flex items-end justify-between gap-4 border-b border-white/[0.08] pb-5 landscape-compact:pb-3">
-          <div>
+        <header className="flex items-end justify-between gap-2 border-b border-white/[0.08] pb-5 landscape-compact:pb-3 sm:gap-4">
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className="inline-block h-2 w-2 rounded-full bg-[#D4FF00]" />
-              <span className="font-mono text-[11px] font-bold uppercase tracking-[0.26em] text-[#8B9BB4]">
+              <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-[#D4FF00]" />
+              <span className="truncate font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#94A3B8] sm:text-[11px] sm:tracking-[0.26em]">
                 AMERICANO • 21 PTS
               </span>
             </div>
-            <h1 className="mt-1.5 text-3xl font-black tracking-[-0.03em] text-white landscape-compact:text-2xl">
+            <h1 className="mt-1.5 truncate text-2xl font-black tracking-[-0.03em] text-white landscape-compact:text-2xl sm:text-3xl">
               PAPAFADHEL
             </h1>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setManageMembersOpen(true)}
               aria-label="Kelola Member (Admin)"
               title="Kelola Member (Admin)"
-              className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-[#0F1624] text-[#8B9BB4] transition hover:border-white/25 hover:text-white"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/10 bg-[#0F1624] text-[#8B9BB4] transition hover:border-white/25 hover:text-white sm:h-11 sm:w-11"
             >
               <Settings2 className="h-4 w-4" />
             </button>
@@ -238,9 +238,9 @@ export function HomeClient({
                 setTitle(generateDefaultTitle());
                 setCreateOpen(true);
               }}
-              className="flex h-11 items-center gap-1.5 rounded-full bg-[#D4FF00] px-5 text-xs font-black uppercase tracking-wider text-[#070B14] transition hover:brightness-105 active:scale-95"
+              className="flex h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#D4FF00] px-3.5 text-[11px] font-black uppercase tracking-wider text-[#070B14] transition hover:brightness-105 active:scale-95 sm:h-11 sm:gap-1.5 sm:px-5 sm:text-xs"
             >
-              <Plus className="h-4 w-4 stroke-[3]" />
+              <Plus className="h-3.5 w-3.5 stroke-[3] sm:h-4 sm:w-4" />
               Sesi Baru
             </button>
           </div>
@@ -340,7 +340,7 @@ export function HomeClient({
             </div>
           ) : (
             <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0F1624]">
-              <div className="grid grid-cols-[2.5rem_1fr_3.75rem_3.5rem_3rem] items-center border-b border-white/[0.06] px-4 py-2.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
+              <div className="grid grid-cols-[2rem_1fr_3.1rem_2.9rem_2.2rem] items-center border-b border-white/[0.06] px-3.5 py-2.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#94A3B8] sm:px-4">
                 <span>RK</span>
                 <span>PLAYER</span>
                 <span className="text-right">AVG</span>
@@ -357,19 +357,19 @@ export function HomeClient({
                         ? "text-slate-200"
                         : idx === 2
                           ? "text-amber-400"
-                          : "text-[#64748B]";
+                          : "text-[#94A3B8]";
 
                   return (
                     <div
                       key={p.playerId}
-                      className="grid grid-cols-[2.5rem_1fr_3.75rem_3.5rem_3rem] items-center px-4 py-3 text-sm"
+                      className="grid grid-cols-[2rem_1fr_3.1rem_2.9rem_2.2rem] items-center px-3.5 py-3 text-sm sm:px-4"
                     >
                       <span
                         className={`font-mono text-xs font-black tabular-nums ${rankColor}`}
                       >
                         {rankStr}
                       </span>
-                      <div className="flex min-w-0 items-center gap-2.5 pr-2">
+                      <div className="flex min-w-0 items-center gap-2 pr-1.5">
                         <span
                           className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[10px] font-black text-[#070B14]"
                           style={{ backgroundColor: p.avatarColor }}
@@ -380,7 +380,7 @@ export function HomeClient({
                           {p.name}
                         </span>
                         {p.mvpCount > 0 && (
-                          <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-[#D4FF00]/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#D4FF00]">
+                          <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-[#D4FF00]/15 px-1 py-0.5 font-mono text-[10px] font-bold text-[#D4FF00]">
                             <Crown className="h-2.5 w-2.5" />
                             {p.mvpCount}
                           </span>
@@ -389,10 +389,10 @@ export function HomeClient({
                       <span className="text-right font-mono font-extrabold tabular-nums text-white">
                         {p.avgPoints.toFixed(1)}
                       </span>
-                      <span className="text-right font-mono text-xs tabular-nums text-[#8B9BB4]">
+                      <span className="text-right font-mono text-xs tabular-nums text-[#CBD5E1]">
                         {p.winRate.toFixed(0)}%
                       </span>
-                      <span className="text-right font-mono text-xs tabular-nums text-[#64748B]">
+                      <span className="text-right font-mono text-xs tabular-nums text-[#94A3B8]">
                         {p.matchesPlayed}
                       </span>
                     </div>
@@ -410,7 +410,7 @@ export function HomeClient({
               <h2 className="font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-[#8B9BB4]">
                 Arsip Sesi
               </h2>
-              <span className="font-mono text-[10px] font-semibold text-[#64748B]">
+              <span className="font-mono text-[10px] font-semibold text-[#94A3B8]">
                 {completedSessions.length} SESI
               </span>
             </div>
@@ -539,112 +539,129 @@ export function HomeClient({
           onClose={() => setCreateOpen(false)}
           title="Sesi Baru"
           subtitle="Americano 21 poin • Pemain telat bisa menyusul"
+          maxWidthClass="max-w-md landscape-nav:max-w-2xl"
         >
           <form onSubmit={handleCreateSession} className="space-y-4">
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#CBD5E1]">
-                Nama Sesi
-              </label>
-              <input
-                type="text"
-                required
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Mabar Jumat Malam"
-                className="w-full rounded-xl border border-white/10 bg-[#070B14] px-3.5 py-2.5 text-base text-white placeholder-[#64748B] focus:border-[#D4FF00] focus:outline-none sm:text-sm"
-              />
-            </div>
-
-            <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-3">
-              <div>
-                <label className="mb-1.5 flex items-center gap-1 text-xs font-semibold text-[#CBD5E1]">
-                  <KeyRound className="h-3.5 w-3.5 text-[#D4FF00]" />
-                  PIN Pencatat
-                </label>
-                <div className="flex items-center gap-1.5">
-                  <InputOTP
-                    maxLength={4}
-                    value={pin}
-                    onChange={(val) => setPin(val)}
-                    containerClassName="justify-start gap-1"
+            <div className="grid grid-cols-1 gap-4 landscape-nav:grid-cols-2 landscape-nav:items-start">
+              <div className="space-y-4">
+                <div>
+                  <label
+                    htmlFor="session-title"
+                    className="mb-1.5 block text-xs font-semibold text-[#CBD5E1]"
                   >
-                    <InputOTPGroup className="gap-1">
-                      <InputOTPSlot index={0} className="h-10 w-8 rounded-lg text-sm" />
-                      <InputOTPSlot index={1} className="h-10 w-8 rounded-lg text-sm" />
-                      <InputOTPSlot index={2} className="h-10 w-8 rounded-lg text-sm" />
-                      <InputOTPSlot index={3} className="h-10 w-8 rounded-lg text-sm" />
-                    </InputOTPGroup>
-                  </InputOTP>
-                  <button
-                    type="button"
-                    onClick={() => setPin(generateRandomPin())}
-                    title="Acak PIN"
-                    className="flex h-10 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#162033] text-[#8B9BB4] hover:text-white"
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" />
-                  </button>
+                    Nama Sesi
+                  </label>
+                  <input
+                    id="session-title"
+                    type="text"
+                    required
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="Mabar Jumat Malam"
+                    className="w-full rounded-xl border border-white/10 bg-[#070B14] px-3.5 py-2.5 text-base text-white placeholder-[#64748B] focus:border-[#D4FF00] focus:outline-none sm:text-sm"
+                  />
                 </div>
-              </div>
 
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold text-[#CBD5E1]">
-                  Target Poin
-                </label>
-                <select
-                  value={targetPoints}
-                  onChange={(e) => setTargetPoints(Number(e.target.value))}
-                  className="h-10 w-full rounded-xl border border-white/10 bg-[#070B14] px-3 font-mono text-base font-bold text-white focus:border-[#D4FF00] focus:outline-none sm:text-sm"
-                >
-                  <option value={21}>21 Poin</option>
-                  <option value={16}>16 Poin</option>
-                  <option value={24}>24 Poin</option>
-                  <option value={32}>32 Poin</option>
-                </select>
-              </div>
-            </div>
-
-            {initialPlayers.length > 0 && (
-              <div>
-                <p className="mb-1.5 text-xs font-semibold text-[#CBD5E1]">
-                  Member PAPAFADHEL:
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {initialPlayers.map((p) => {
-                    const active = selectedNames.some(
-                      (n) => n.toLowerCase() === p.name.toLowerCase()
-                    );
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => toggleExistingPlayer(p.name)}
-                        className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
-                          active
-                            ? "bg-[#D4FF00] text-[#070B14]"
-                            : "border border-white/10 bg-[#070B14] text-[#CBD5E1] hover:border-white/30"
-                        }`}
+                <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-3">
+                  <div>
+                    <label className="mb-1.5 flex items-center gap-1 text-xs font-semibold text-[#CBD5E1]">
+                      <KeyRound className="h-3.5 w-3.5 text-[#D4FF00]" />
+                      PIN Pencatat
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <InputOTP
+                        maxLength={4}
+                        value={pin}
+                        onChange={(val) => setPin(val)}
+                        aria-label="PIN Pencatat 4 digit"
+                        containerClassName="justify-start gap-1"
                       >
-                        {active ? "✓ " : "+ "}
-                        {p.name}
+                        <InputOTPGroup className="gap-1">
+                          <InputOTPSlot index={0} className="h-10 w-8 rounded-lg text-sm" />
+                          <InputOTPSlot index={1} className="h-10 w-8 rounded-lg text-sm" />
+                          <InputOTPSlot index={2} className="h-10 w-8 rounded-lg text-sm" />
+                          <InputOTPSlot index={3} className="h-10 w-8 rounded-lg text-sm" />
+                        </InputOTPGroup>
+                      </InputOTP>
+                      <button
+                        type="button"
+                        onClick={() => setPin(generateRandomPin())}
+                        title="Acak PIN"
+                        aria-label="Acak PIN"
+                        className="flex h-10 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#162033] text-[#8B9BB4] hover:text-white"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
                       </button>
-                    );
-                  })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="session-target-points"
+                      className="mb-1.5 block text-xs font-semibold text-[#CBD5E1]"
+                    >
+                      Target Poin
+                    </label>
+                    <select
+                      id="session-target-points"
+                      value={targetPoints}
+                      onChange={(e) => setTargetPoints(Number(e.target.value))}
+                      className="h-10 w-full rounded-xl border border-white/10 bg-[#070B14] px-3 font-mono text-base font-bold text-white focus:border-[#D4FF00] focus:outline-none sm:text-sm"
+                    >
+                      <option value={21}>21 Poin</option>
+                      <option value={16}>16 Poin</option>
+                      <option value={24}>24 Poin</option>
+                      <option value={32}>32 Poin</option>
+                    </select>
+                  </div>
                 </div>
               </div>
-            )}
 
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#CBD5E1]">
-                Daftar Pemain ({selectedNames.length} dipilih • koma / Enter)
-              </label>
-              <PlayerTagInput
-                value={selectedNames}
-                onChange={(next) =>
-                  setSelectedNames(next.map(formatPlayerName).filter(Boolean))
-                }
-                suggestions={initialPlayers.map((p) => p.name)}
-                placeholder="Fadhel, Budi, Andi, Raka..."
-              />
+              <div className="space-y-4">
+                {initialPlayers.length > 0 && (
+                  <div>
+                    <p className="mb-1.5 text-xs font-semibold text-[#CBD5E1]">
+                      Member PAPAFADHEL:
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {initialPlayers.map((p) => {
+                        const active = selectedNames.some(
+                          (n) => n.toLowerCase() === p.name.toLowerCase()
+                        );
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => toggleExistingPlayer(p.name)}
+                            className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                              active
+                                ? "bg-[#D4FF00] text-[#070B14]"
+                                : "border border-white/10 bg-[#070B14] text-[#CBD5E1] hover:border-white/30"
+                            }`}
+                          >
+                            {active ? "✓ " : "+ "}
+                            {p.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-[#CBD5E1]">
+                    Daftar Pemain ({selectedNames.length} dipilih • koma / Enter)
+                  </label>
+                  <PlayerTagInput
+                    value={selectedNames}
+                    onChange={(next) =>
+                      setSelectedNames(next.map(formatPlayerName).filter(Boolean))
+                    }
+                    suggestions={initialPlayers.map((p) => p.name)}
+                    placeholder="Fadhel, Budi, Andi, Raka..."
+                  />
+                </div>
+              </div>
             </div>
 
             {errorMsg && (

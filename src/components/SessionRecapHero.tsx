@@ -42,6 +42,7 @@ export function SessionRecapHero({
     day: "numeric",
     month: "short",
     year: "numeric",
+    timeZone: "Asia/Jakarta",
   }).format(new Date(playedAt));
 
   return (
@@ -52,7 +53,7 @@ export function SessionRecapHero({
       <div className="flex flex-wrap items-center justify-between gap-2">
         {lockState.isLocked ? (
           <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#94A3B8]">
-            <Lock className="h-3 w-3 text-[#64748B]" />
+            <Lock className="h-3 w-3 text-[#94A3B8]" />
             Final • Terkunci
           </span>
         ) : (
@@ -64,7 +65,7 @@ export function SessionRecapHero({
           </span>
         )}
 
-        <span className="font-mono text-[11px] font-semibold text-[#64748B]">
+        <span className="font-mono text-[11px] font-semibold text-[#94A3B8]">
           {formattedDate}
         </span>
       </div>
@@ -72,7 +73,7 @@ export function SessionRecapHero({
       {/* Summary Metrics */}
       <div className="mt-3.5 grid grid-cols-3 gap-2">
         <div className="rounded-2xl border border-white/[0.06] bg-[#070B14] px-3 py-2.5 text-center">
-          <p className="font-mono text-[9px] font-bold uppercase tracking-wider text-[#64748B]">
+          <p className="font-mono text-[9px] font-bold uppercase tracking-wider text-[#94A3B8]">
             Pemain
           </p>
           <p className="mt-0.5 font-mono text-lg font-black tabular-nums text-white">
@@ -80,7 +81,7 @@ export function SessionRecapHero({
           </p>
         </div>
         <div className="rounded-2xl border border-white/[0.06] bg-[#070B14] px-3 py-2.5 text-center">
-          <p className="font-mono text-[9px] font-bold uppercase tracking-wider text-[#64748B]">
+          <p className="font-mono text-[9px] font-bold uppercase tracking-wider text-[#94A3B8]">
             Ronde
           </p>
           <p className="mt-0.5 font-mono text-lg font-black tabular-nums text-[#D4FF00]">
@@ -88,7 +89,7 @@ export function SessionRecapHero({
           </p>
         </div>
         <div className="rounded-2xl border border-white/[0.06] bg-[#070B14] px-3 py-2.5 text-center">
-          <p className="font-mono text-[9px] font-bold uppercase tracking-wider text-[#64748B]">
+          <p className="font-mono text-[9px] font-bold uppercase tracking-wider text-[#94A3B8]">
             Target
           </p>
           <p className="mt-0.5 font-mono text-lg font-black tabular-nums text-white">
@@ -128,10 +129,10 @@ export function SessionRecapHero({
                   </span>
                 </div>
                 <div className="mt-1.5 grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-xs font-bold">
-                  <span className="truncate text-left text-[#8B9BB4]">
+                  <span className="truncate text-left text-[#CBD5E1]">
                     {getPlayerName(loseP1)}/{getPlayerName(loseP2)}
                   </span>
-                  <span className="rounded-full bg-white/[0.07] px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-[#64748B]">
+                  <span className="rounded-full bg-white/[0.07] px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-[#94A3B8]">
                     vs
                   </span>
                   <span className="truncate text-right text-white">
@@ -161,18 +162,18 @@ export function SessionRecapHero({
                 <div className="mt-1.5 grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-xs font-bold">
                   <span
                     className={`truncate text-left ${
-                      bWon ? "text-[#8B9BB4]" : "text-white"
+                      bWon ? "text-[#CBD5E1]" : "text-white"
                     }`}
                   >
                     {getPlayerName(match.team_a_p1)}/
                     {getPlayerName(match.team_a_p2)}
                   </span>
-                  <span className="rounded-full bg-white/[0.07] px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-[#64748B]">
+                  <span className="rounded-full bg-white/[0.07] px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-[#94A3B8]">
                     vs
                   </span>
                   <span
                     className={`truncate text-right ${
-                      aWon ? "text-[#8B9BB4]" : "text-white"
+                      aWon ? "text-[#CBD5E1]" : "text-white"
                     }`}
                   >
                     {getPlayerName(match.team_b_p1)}/

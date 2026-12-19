@@ -123,6 +123,13 @@ export function SessionRoomClient({
     initialSession.status === "completed" ? "standings" : "court"
   );
   const [landscapeNavOpen, setLandscapeNavOpen] = useState(false);
+
+  const handleTabChange = useCallback((nextTab: TabKey) => {
+    setActiveTab(nextTab);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0 });
+    }
+  }, []);
   const [pin, setPin] = useState<string | null>(null);
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [pinInput, setPinInput] = useState("");
@@ -678,7 +685,7 @@ export function SessionRoomClient({
                   {session.title}
                 </h1>
               </div>
-              <p className="truncate font-mono text-[10px] uppercase tracking-wider text-[#64748B]">
+              <p className="truncate font-mono text-[10px] uppercase tracking-wider text-[#94A3B8]">
                 {session.target_points} PTS •{" "}
                 {isCompleted
                   ? `${sessionPlayers.length} PEMAIN`
@@ -1098,7 +1105,7 @@ export function SessionRoomClient({
                   </span>
                   <button
                     type="button"
-                    onClick={() => setActiveTab("players")}
+                    onClick={() => handleTabChange("players")}
                     className="font-mono text-[11px] font-bold text-[#D4FF00] hover:underline"
                   >
                     + Telat
@@ -1239,7 +1246,7 @@ export function SessionRoomClient({
 
             {/* Standings Table */}
             <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0F1624]">
-              <div className="grid grid-cols-[2.25rem_1fr_3.3rem_3rem_3.2rem_2.4rem] items-center border-b border-white/[0.06] px-3.5 py-2.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
+              <div className="grid grid-cols-[2.25rem_1fr_3.3rem_3rem_3.2rem_2.4rem] items-center border-b border-white/[0.06] px-3.5 py-2.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#94A3B8]">
                 <span>RK</span>
                 <span>PLAYER</span>
                 <span className="text-right">AVG</span>
@@ -1255,14 +1262,14 @@ export function SessionRoomClient({
                       : String(idx + 1).padStart(2, "0");
                   const rankColor =
                     s.matchesPlayed === 0
-                      ? "text-[#475569]"
+                      ? "text-[#64748B]"
                       : idx === 0
                         ? "text-[#D4FF00]"
                         : idx === 1
                           ? "text-slate-200"
                           : idx === 2
                             ? "text-amber-400"
-                            : "text-[#64748B]";
+                            : "text-[#94A3B8]";
 
                   return (
                     <div
@@ -1298,7 +1305,7 @@ export function SessionRoomClient({
                       <span className="text-right font-mono text-xs tabular-nums text-[#CBD5E1]">
                         {s.wins}–{s.losses}
                       </span>
-                      <span className="text-right font-mono text-xs tabular-nums text-[#64748B]">
+                      <span className="text-right font-mono text-xs tabular-nums text-[#94A3B8]">
                         {s.matchesPlayed}
                       </span>
                     </div>
@@ -1449,23 +1456,23 @@ export function SessionRoomClient({
 
         {/* ================= TAB 4: RIWAYAT ================= */}
         {effectiveTab === "history" && (
-          <div className="space-y-2.5">
+          <div className="space-y-2.5 landscape-nav:grid landscape-nav:grid-cols-2 landscape-nav:gap-2.5 landscape-nav:space-y-0">
             {completedMatches.length === 0 ? (
-              <div className="rounded-2xl border border-white/[0.06] bg-[#0F1624]/60 p-8 text-center text-xs text-[#64748B]">
+              <div className="rounded-2xl border border-white/[0.06] bg-[#0F1624]/60 p-8 text-center text-xs text-[#94A3B8] landscape-nav:col-span-2">
                 Belum ada pertandingan selesai.
               </div>
             ) : (
               completedMatches.map((m) => (
                 <div
                   key={m.id}
-                  className="rounded-2xl border border-white/[0.08] bg-[#0F1624] p-4"
+                  className="rounded-2xl border border-white/[0.08] bg-[#0F1624] p-3.5 sm:p-4"
                 >
-                  <div className="mb-2.5 flex items-center justify-between">
-                    <span className="font-mono text-[11px] font-bold text-[#64748B]">
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="font-mono text-[11px] font-bold text-[#94A3B8]">
                       R{String(m.round_number).padStart(2, "0")}
                     </span>
                     {!lockState.isLocked && (
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => {
@@ -1473,7 +1480,7 @@ export function SessionRoomClient({
                             setEditingHistoryMatch(m);
                           }}
                           aria-label={`Edit skor ronde ${m.round_number}`}
-                          className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/[0.06] text-[#8B9BB4] hover:text-white"
+                          className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/[0.06] text-[#94A3B8] hover:text-white"
                         >
                           <Edit3 className="h-3.5 w-3.5" />
                         </button>
@@ -1482,7 +1489,7 @@ export function SessionRoomClient({
                           disabled={busyAction === `del-${m.id}`}
                           onClick={() => handleDeleteMatch(m.id)}
                           aria-label={`Hapus ronde ${m.round_number}`}
-                          className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/[0.06] text-[#8B9BB4] hover:text-rose-400"
+                          className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/[0.06] text-[#94A3B8] hover:text-rose-400"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -1490,29 +1497,29 @@ export function SessionRoomClient({
                     )}
                   </div>
 
-                  <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+                  <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2.5 sm:gap-3">
                     <p
-                      className={`text-left text-sm font-bold ${
+                      className={`text-left text-xs font-bold leading-snug sm:text-sm ${
                         m.score_a > m.score_b
                           ? "text-[#38BDF8]"
-                          : "text-[#8B9BB4]"
+                          : "text-[#CBD5E1]"
                       }`}
                     >
                       {getPlayerName(m.team_a_p1)} &{" "}
                       {getPlayerName(m.team_a_p2)}
                     </p>
 
-                    <div className="rounded-xl bg-[#070B14] px-3 py-1.5 font-mono text-base font-black tabular-nums">
+                    <div className="rounded-xl bg-[#070B14] px-2.5 py-1.5 font-mono text-sm font-black tabular-nums sm:px-3 sm:text-base">
                       <span className="text-[#38BDF8]">{m.score_a}</span>
-                      <span className="mx-1.5 text-[#475569]">–</span>
+                      <span className="mx-1 text-[#64748B] sm:mx-1.5">–</span>
                       <span className="text-[#FB7185]">{m.score_b}</span>
                     </div>
 
                     <p
-                      className={`text-right text-sm font-bold ${
+                      className={`text-right text-xs font-bold leading-snug sm:text-sm ${
                         m.score_b > m.score_a
                           ? "text-[#FB7185]"
-                          : "text-[#8B9BB4]"
+                          : "text-[#CBD5E1]"
                       }`}
                     >
                       {getPlayerName(m.team_b_p1)} &{" "}
@@ -1529,7 +1536,7 @@ export function SessionRoomClient({
       {/* Animated Bottom Navigation (slide-over left drawer in landscape) */}
       <AnimatedBottomTabs
         activeKey={effectiveTab}
-        onChange={setActiveTab}
+        onChange={handleTabChange}
         landscapeOpen={landscapeNavOpen}
         onLandscapeClose={() => setLandscapeNavOpen(false)}
         items={
