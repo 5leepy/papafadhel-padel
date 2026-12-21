@@ -30,7 +30,7 @@ export function LeaderboardPodium({
     {
       entry: second,
       rank: 2,
-      minHeightClass: "min-h-[192px]",
+      minHeightClass: "min-h-[192px] landscape-compact:min-h-[132px]",
       ringClass: "border-slate-300/35 bg-slate-300/10 text-slate-200",
       cardClass: "border-white/10 bg-[#0F1624]",
       valueClass: "text-slate-100",
@@ -38,7 +38,7 @@ export function LeaderboardPodium({
     {
       entry: first,
       rank: 1,
-      minHeightClass: "min-h-[214px]",
+      minHeightClass: "min-h-[214px] landscape-compact:min-h-[144px]",
       ringClass:
         "border-[#D4FF00]/60 bg-[#D4FF00]/15 text-[#D4FF00] shadow-[0_0_24px_rgba(212,255,0,0.2)]",
       cardClass:
@@ -48,7 +48,7 @@ export function LeaderboardPodium({
     {
       entry: third,
       rank: 3,
-      minHeightClass: "min-h-[178px]",
+      minHeightClass: "min-h-[178px] landscape-compact:min-h-[124px]",
       ringClass: "border-amber-400/40 bg-amber-400/10 text-amber-300",
       cardClass: "border-white/10 bg-[#0F1624]",
       valueClass: "text-amber-300",
@@ -61,14 +61,14 @@ export function LeaderboardPodium({
         <div
           key={entry.id}
           className={cn(
-            "relative flex flex-col items-center justify-center rounded-2xl border px-2.5 py-3.5 text-center",
+            "relative flex flex-col items-center justify-center rounded-2xl border px-2.5 py-3.5 text-center landscape-compact:py-2",
             minHeightClass,
             cardClass
           )}
         >
             <div
               className={cn(
-                "mb-2 flex h-6 items-center gap-1 rounded-full border px-2 font-mono text-[10px] font-black",
+                "mb-2 flex h-6 items-center gap-1 rounded-full border px-2 font-mono text-[10px] font-black landscape-compact:mb-1 landscape-compact:h-5",
                 ringClass
               )}
             >
@@ -81,19 +81,19 @@ export function LeaderboardPodium({
             </div>
 
             <span
-              className="flex h-10 w-10 items-center justify-center rounded-full text-xs font-black text-[#070B14] shadow-md"
+              className="flex h-10 w-10 items-center justify-center rounded-full text-xs font-black text-[#070B14] shadow-md landscape-compact:h-8 landscape-compact:w-8 landscape-compact:text-[10px]"
               style={{ backgroundColor: entry.avatarColor }}
             >
               {getInitials(entry.name)}
             </span>
 
-            <p className="mt-2 w-full truncate text-xs font-extrabold text-white">
+            <p className="mt-2 w-full truncate text-xs font-extrabold text-white landscape-compact:mt-1">
               {entry.name}
             </p>
 
             <p
               className={cn(
-                "mt-1 font-mono text-lg font-black leading-none tabular-nums",
+                "mt-1 font-mono text-lg font-black leading-none tabular-nums landscape-compact:text-base",
                 valueClass
               )}
             >
@@ -103,11 +103,11 @@ export function LeaderboardPodium({
               {entry.primaryLabel}
             </p>
 
-            <p className="mt-1.5 w-full truncate font-mono text-[10px] text-[#8B9BB4]">
+            <p className="mt-1.5 w-full truncate font-mono text-[10px] text-[#8B9BB4] landscape-compact:mt-0.5">
               {entry.subLabel}
             </p>
 
-            <div className="mt-1.5 flex h-5 items-center justify-center">
+            <div className="mt-1.5 flex h-5 items-center justify-center landscape-compact:mt-0.5 landscape-compact:h-4">
               {entry.badgeText && (
                 <span className="inline-flex items-center gap-0.5 rounded-full bg-[#D4FF00]/15 px-2 py-0.5 font-mono text-[9px] font-bold text-[#D4FF00]">
                   {entry.badgeText}

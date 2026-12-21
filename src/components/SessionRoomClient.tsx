@@ -777,12 +777,12 @@ export function SessionRoomClient({
     <div className="court-backdrop mx-auto flex min-h-dvh w-full max-w-xl flex-col pb-24 landscape-nav:max-w-none landscape-nav:pb-6 landscape-nav:pl-[env(safe-area-inset-left)] landscape-nav:pr-[env(safe-area-inset-right)]">
       {/* Minimal Crisp Header */}
       <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#070B14]/90 px-4 py-3 backdrop-blur-md pt-safe landscape-compact:py-1.5">
-        <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-2">
+        <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-2 landscape-wide:max-w-5xl">
           <div className="flex min-w-0 items-center gap-2.5">
             <Link
               href="/"
               aria-label="Kembali ke beranda"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-[#0F1624] text-[#8B9BB4] transition hover:text-white landscape-compact:h-8 landscape-compact:w-8"
+              className="touch-hit flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-[#0F1624] text-[#8B9BB4] transition hover:text-white landscape-compact:h-8 landscape-compact:w-8"
             >
               <ArrowLeft className="h-4 w-4" />
             </Link>
@@ -791,7 +791,7 @@ export function SessionRoomClient({
               onClick={() => setLandscapeNavOpen((prev) => !prev)}
               aria-label="Buka menu navigasi"
               aria-expanded={landscapeNavOpen}
-              className={`hidden h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition landscape-nav:flex landscape-compact:h-8 ${
+              className={`touch-hit hidden h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition landscape-nav:flex landscape-wide:hidden landscape-compact:h-8 ${
                 landscapeNavOpen
                   ? "border-[#D4FF00]/40 bg-[#D4FF00]/12 text-[#D4FF00]"
                   : "border-white/10 bg-[#0F1624] text-[#CBD5E1] hover:border-white/25 hover:text-white"
@@ -808,7 +808,7 @@ export function SessionRoomClient({
                       : "Riwayat"}
               </span>
             </button>
-            <div className="min-w-0 landscape-compact:flex landscape-compact:items-baseline landscape-compact:gap-2.5">
+            <div className="min-w-0 landscape-compact:flex landscape-compact:items-baseline landscape-compact:gap-2.5 landscape-wide:block">
               <div className="flex items-center gap-1.5">
                 <span
                   className={`h-1.5 w-1.5 shrink-0 rounded-full ${
@@ -831,12 +831,48 @@ export function SessionRoomClient({
             </div>
           </div>
 
+          {/* 1-tap inline segmented tabs on wide landscape / tablet / desktop */}
+          <nav
+            aria-label="Navigasi sesi"
+            className="hidden shrink-0 items-center gap-1 rounded-full border border-white/10 bg-[#0F1624] p-1 landscape-wide:flex"
+          >
+            {(isCompleted
+              ? ([
+                  { key: "standings", label: "Klasemen", icon: Trophy },
+                  { key: "history", label: "Riwayat", icon: History },
+                ] as const)
+              : ([
+                  { key: "court", label: "Court", icon: Play },
+                  { key: "standings", label: "Klasemen", icon: Trophy },
+                  { key: "players", label: "Pemain", icon: Users },
+                  { key: "history", label: "Riwayat", icon: History },
+                ] as const)
+            ).map(({ key, label, icon: Icon }) => {
+              const active = effectiveTab === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => handleTabChange(key)}
+                  className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition landscape-compact:py-1 ${
+                    active
+                      ? "bg-[#D4FF00] text-[#070B14]"
+                      : "text-[#8B9BB4] hover:text-white"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
           <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
               onClick={() => setShareQrOpen(true)}
               aria-label="Bagikan & QR sesi"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-[#0F1624] text-[#CBD5E1] transition hover:border-[#D4FF00]/40 hover:text-[#D4FF00] landscape-compact:h-8 landscape-compact:w-8"
+              className="touch-hit flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-[#0F1624] text-[#CBD5E1] transition hover:border-[#D4FF00]/40 hover:text-[#D4FF00] landscape-compact:h-8 landscape-compact:w-8"
             >
               <QrCode className="h-4 w-4" />
             </button>
@@ -876,7 +912,7 @@ export function SessionRoomClient({
               type="button"
               onClick={() => setSettingsModalOpen(true)}
               aria-label="Pengaturan sesi"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-[#0F1624] text-[#8B9BB4] transition hover:text-white landscape-compact:h-8 landscape-compact:w-8"
+              className="touch-hit flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-[#0F1624] text-[#8B9BB4] transition hover:text-white landscape-compact:h-8 landscape-compact:w-8"
             >
               <MoreHorizontal className="h-4 w-4" />
             </button>
@@ -885,7 +921,7 @@ export function SessionRoomClient({
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto w-full max-w-3xl flex-1 px-4 pt-5 landscape-compact:pt-3">
+      <main className="mx-auto w-full max-w-3xl flex-1 px-4 pt-5 landscape-wide:max-w-5xl landscape-compact:pt-3">
         {visibleHostPin && !isCompleted && (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#D4FF00]/30 bg-[#D4FF00]/[0.08] px-4 py-3">
             <div className="flex items-center gap-2.5 text-xs">
@@ -948,58 +984,67 @@ export function SessionRoomClient({
               </div>
             )}
 
-            {activeMatch ? (
-              <>
-                {/* Match Top Strip */}
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 font-mono">
-                    <span className="rounded-md bg-white/[0.08] px-2.5 py-1 text-xs font-black tracking-wider text-white">
-                      R{String(activeMatch.round_number).padStart(2, "0")}
-                    </span>
-                    <span className="text-xs font-bold tabular-nums text-[#8B9BB4]">
-                      {activeMatch.score_a + activeMatch.score_b} /{" "}
-                      {session.target_points}
-                    </span>
-                  </div>
+            <div
+              className={
+                restingPlayers.length > 0
+                  ? "space-y-4 landscape-compact:space-y-2.5 landscape-wide:grid landscape-wide:grid-cols-[minmax(0,1.35fr)_minmax(0,0.85fr)] landscape-wide:items-start landscape-wide:gap-4 landscape-wide:space-y-0"
+                  : "space-y-4 landscape-compact:space-y-2.5"
+              }
+            >
+              <div className="space-y-4 landscape-compact:space-y-2.5">
+                {activeMatch ? (
+                  <>
+                    {/* Match Top Strip */}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 font-mono">
+                        <span className="rounded-md bg-white/[0.08] px-2.5 py-1 text-xs font-black tracking-wider text-white">
+                          R{String(activeMatch.round_number).padStart(2, "0")}
+                        </span>
+                        <span className="text-xs font-bold tabular-nums text-[#8B9BB4]">
+                          {activeMatch.score_a + activeMatch.score_b} /{" "}
+                          {session.target_points}
+                        </span>
+                      </div>
 
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setScoringInfoOpen(true)}
-                      aria-label="Cara hitung skor"
-                      title="Cara hitung skor & ganti servis"
-                      className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-[#0F1624] text-[#8B9BB4] transition hover:text-white"
-                    >
-                      <HelpCircle className="h-3.5 w-3.5" />
-                    </button>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setScoringInfoOpen(true)}
+                          aria-label="Cara hitung skor"
+                          title="Cara hitung skor & ganti servis"
+                          className="touch-hit flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-[#0F1624] text-[#8B9BB4] transition hover:text-white"
+                        >
+                          <HelpCircle className="h-3.5 w-3.5" />
+                        </button>
 
-                    <button
-                      type="button"
-                      onClick={() => setSwappedSides((prev) => !prev)}
-                      title="Tukar sisi kiri/kanan di layar HP ini"
-                      className={`flex h-9 w-9 items-center justify-center rounded-full border transition ${
-                        swappedSides
-                          ? "border-[#D4FF00]/40 bg-[#D4FF00]/15 text-[#D4FF00]"
-                          : "border-white/10 bg-[#0F1624] text-[#8B9BB4] hover:text-white"
-                      }`}
-                    >
-                      <ArrowLeftRight className="h-3.5 w-3.5" />
-                    </button>
+                        <button
+                          type="button"
+                          onClick={() => setSwappedSides((prev) => !prev)}
+                          aria-label="Tukar sisi kiri dan kanan di layar ini"
+                          title="Tukar sisi kiri/kanan di layar HP ini"
+                          className={`touch-hit flex h-9 w-9 items-center justify-center rounded-full border transition ${
+                            swappedSides
+                              ? "border-[#D4FF00]/40 bg-[#D4FF00]/15 text-[#D4FF00]"
+                              : "border-white/10 bg-[#0F1624] text-[#8B9BB4] hover:text-white"
+                          }`}
+                        >
+                          <ArrowLeftRight className="h-3.5 w-3.5" />
+                        </button>
 
-                    <button
-                      type="button"
-                      onClick={() => setFullScreenOpen(true)}
-                      className="flex items-center gap-1.5 rounded-full bg-[#D4FF00] px-4 py-2 text-xs font-black uppercase tracking-wider text-[#070B14] transition hover:brightness-105 active:scale-95"
-                    >
-                      <Maximize2 className="h-3.5 w-3.5" />
-                      Full Screen
-                    </button>
-                  </div>
-                </div>
+                        <button
+                          type="button"
+                          onClick={() => setFullScreenOpen(true)}
+                          className="flex items-center gap-1.5 rounded-full bg-[#D4FF00] px-4 py-2 text-xs font-black uppercase tracking-wider text-[#070B14] transition hover:brightness-105 active:scale-95"
+                        >
+                          <Maximize2 className="h-3.5 w-3.5" />
+                          Full Screen
+                        </button>
+                      </div>
+                    </div>
 
-                {/* First-server picker (only shown at 0-0 before match starts) */}
-                {activeMatch.score_a + activeMatch.score_b === 0 && (
-                  <div className="flex items-center justify-between rounded-2xl border border-white/[0.08] bg-[#0F1624] px-3.5 py-2">
+                    {/* First-server picker (only shown at 0-0 before match starts) */}
+                    {activeMatch.score_a + activeMatch.score_b === 0 && (
+                      <div className="flex items-center justify-between rounded-2xl border border-white/[0.08] bg-[#0F1624] px-3.5 py-2 landscape-compact:py-1.5">
                     <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#8B9BB4]">
                       Servis Pertama
                     </span>
@@ -1145,7 +1190,7 @@ export function SessionRoomClient({
                                       )
                                 }
                                 aria-label={`Kurangi skor Tim ${team}`}
-                                className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.06] text-[#8B9BB4] hover:text-white disabled:opacity-25"
+                                className="touch-hit flex h-9 w-9 items-center justify-center rounded-full bg-white/[0.06] text-[#8B9BB4] hover:text-white disabled:opacity-25"
                               >
                                 <RotateCcw className="h-3.5 w-3.5" />
                               </button>
@@ -1306,6 +1351,7 @@ export function SessionRoomClient({
                 </div>
               )
             )}
+              </div>
 
             {/* Next Up Preview & Waiting Bench */}
             {activeMatch && nextUpPreview && restingPlayers.length > 0 ? (
@@ -1326,7 +1372,7 @@ export function SessionRoomClient({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 landscape-nav:grid-cols-4">
+                <div className="grid grid-cols-2 gap-2 landscape-nav:grid-cols-4 landscape-wide:grid-cols-2">
                   {nextUpPreview.nextPlayers.map((np) => {
                     const p = playersMap.get(np.playerId);
                     const isEntering = !np.isOnCourtNow;
@@ -1469,6 +1515,7 @@ export function SessionRoomClient({
                 </div>
               )
             )}
+            </div>
           </div>
         )}
 
@@ -1577,7 +1624,7 @@ export function SessionRoomClient({
 
             {/* Standings Table */}
             <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0F1624]">
-              <div className="grid grid-cols-[2.25rem_1fr_3.3rem_3rem_3.2rem_2.4rem] items-center border-b border-white/[0.06] px-3.5 py-2.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#94A3B8]">
+              <div className="grid grid-cols-[1.85rem_1fr_2.85rem_2.45rem_2.75rem_2rem] items-center border-b border-white/[0.06] px-3 py-2.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#94A3B8] sm:grid-cols-[2.25rem_1fr_3.3rem_3rem_3.2rem_2.4rem] sm:px-3.5">
                 <span>RK</span>
                 <span>PLAYER</span>
                 <span className="text-right">AVG</span>
@@ -1648,7 +1695,7 @@ export function SessionRoomClient({
                         key={s.playerId}
                         type="button"
                         onClick={() => setStatsPlayerId(s.playerId)}
-                        className="grid w-full grid-cols-[2.25rem_1fr_3.3rem_3rem_3.2rem_2.4rem] items-center px-3.5 py-3 text-left text-sm transition hover:bg-white/[0.04] active:bg-white/[0.06]"
+                        className="grid w-full grid-cols-[1.85rem_1fr_2.85rem_2.45rem_2.75rem_2rem] items-center px-3 py-3 text-left text-sm transition hover:bg-white/[0.04] active:bg-white/[0.06] sm:grid-cols-[2.25rem_1fr_3.3rem_3rem_3.2rem_2.4rem] sm:px-3.5"
                       >
                         {rowContent}
                       </button>
@@ -1658,7 +1705,7 @@ export function SessionRoomClient({
                   return (
                     <div
                       key={s.playerId}
-                      className="grid grid-cols-[2.25rem_1fr_3.3rem_3rem_3.2rem_2.4rem] items-center px-3.5 py-3 text-sm"
+                      className="grid grid-cols-[1.85rem_1fr_2.85rem_2.45rem_2.75rem_2rem] items-center px-3 py-3 text-sm sm:grid-cols-[2.25rem_1fr_3.3rem_3rem_3.2rem_2.4rem] sm:px-3.5"
                     >
                       {rowContent}
                     </div>
@@ -1838,7 +1885,7 @@ export function SessionRoomClient({
                             setEditingHistoryMatch(m);
                           }}
                           aria-label={`Edit skor ronde ${m.round_number}`}
-                          className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/[0.06] text-[#94A3B8] hover:text-white"
+                          className="touch-hit flex h-9 w-9 items-center justify-center rounded-lg bg-white/[0.06] text-[#94A3B8] hover:text-white"
                         >
                           <Edit3 className="h-3.5 w-3.5" />
                         </button>
@@ -1847,7 +1894,7 @@ export function SessionRoomClient({
                           disabled={busyAction === `del-${m.id}`}
                           onClick={() => handleDeleteMatch(m.id)}
                           aria-label={`Hapus ronde ${m.round_number}`}
-                          className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/[0.06] text-[#94A3B8] hover:text-rose-400"
+                          className="touch-hit flex h-9 w-9 items-center justify-center rounded-lg bg-white/[0.06] text-[#94A3B8] hover:text-rose-400"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>

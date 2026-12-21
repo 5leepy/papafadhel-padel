@@ -66,9 +66,11 @@ export function SwapPlayersModal({
       onClose={onClose}
       title="Tukar Pemain"
       subtitle="Atur 4 pemain di lapangan secara manual"
+      maxWidthClass="max-w-md landscape-nav:max-w-2xl"
     >
       <div className="space-y-3">
-        {SLOT_LABELS.map(({ idx, label, color }) => (
+        <div className="grid grid-cols-1 gap-3 landscape-nav:grid-cols-2">
+          {SLOT_LABELS.map(({ idx, label, color }) => (
           <div key={idx}>
             <Select.Root
               value={slots[idx]}
@@ -123,6 +125,7 @@ export function SwapPlayersModal({
             </Select.Root>
           </div>
         ))}
+        </div>
 
         {hasDuplicates && (
           <p className="rounded-xl bg-rose-500/15 px-3 py-2 text-xs font-semibold text-rose-300">

@@ -45,12 +45,12 @@ export function AnimatedBottomTabs<T extends string>({
         <div
           onClick={onLandscapeClose}
           aria-hidden="true"
-          className="hidden landscape-nav:fixed landscape-nav:inset-0 landscape-nav:z-30 landscape-nav:block landscape-nav:bg-black/55 landscape-nav:backdrop-blur-[2px]"
+          className="hidden landscape-nav:fixed landscape-nav:inset-0 landscape-nav:z-30 landscape-nav:block landscape-nav:bg-black/55 landscape-nav:backdrop-blur-[2px] landscape-wide:hidden"
         />
       )}
       <nav
         className={cn(
-          "fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.08] bg-[#070B14]/95 backdrop-blur-md pb-safe landscape-nav:inset-y-0 landscape-nav:left-0 landscape-nav:right-auto landscape-nav:top-0 landscape-nav:bottom-0 landscape-nav:z-40 landscape-nav:flex landscape-nav:w-[calc(196px+env(safe-area-inset-left))] landscape-nav:flex-col landscape-nav:border-t-0 landscape-nav:border-r landscape-nav:pb-0 landscape-nav:pl-[env(safe-area-inset-left)] landscape-nav:transition-transform landscape-nav:duration-200 landscape-nav:ease-out",
+          "fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.08] bg-[#070B14]/95 backdrop-blur-md pb-safe landscape-nav:inset-y-0 landscape-nav:left-0 landscape-nav:right-auto landscape-nav:top-0 landscape-nav:bottom-0 landscape-nav:z-40 landscape-nav:flex landscape-nav:w-[calc(196px+env(safe-area-inset-left))] landscape-nav:flex-col landscape-nav:border-t-0 landscape-nav:border-r landscape-nav:pb-0 landscape-nav:pl-[env(safe-area-inset-left)] landscape-nav:transition-transform landscape-nav:duration-200 landscape-nav:ease-out landscape-wide:hidden",
           landscapeOpen
             ? "landscape-nav:translate-x-0 landscape-nav:shadow-2xl"
             : "landscape-nav:-translate-x-full landscape-nav:pointer-events-none",

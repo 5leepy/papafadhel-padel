@@ -5,7 +5,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Drawer } from "@base-ui/react/drawer";
 import { X } from "lucide-react";
 
-const MOBILE_QUERY = "(max-width: 639px)";
+const MOBILE_QUERY = "(max-width: 639px) and (orientation: portrait)";
 
 function subscribeMedia(callback: () => void) {
   if (typeof window === "undefined") return () => {};
@@ -73,7 +73,7 @@ export function ResponsiveSheet({
                 </div>
                 <Dialog.Close
                   aria-label="Tutup dialog"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-[#8B9BB4] transition hover:bg-white/15 hover:text-white"
+                  className="touch-hit flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-[#8B9BB4] transition hover:bg-white/15 hover:text-white"
                 >
                   <X className="h-4 w-4" />
                 </Dialog.Close>
@@ -117,7 +117,7 @@ export function ResponsiveSheet({
               </div>
               <Drawer.Close
                 aria-label="Tutup"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-[#8B9BB4] transition hover:bg-white/15 hover:text-white"
+                className="touch-hit flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-[#8B9BB4] transition hover:bg-white/15 hover:text-white"
               >
                 <X className="h-4 w-4" />
               </Drawer.Close>

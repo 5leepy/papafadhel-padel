@@ -393,7 +393,7 @@ export function HomeClient({
               </span>
             </div>
 
-            <div className="space-y-2.5">
+            <div className="grid grid-cols-1 gap-2.5 landscape-nav:grid-cols-2">
               {(showAllArchives
                 ? completedSessions
                 : completedSessions.slice(0, 10)

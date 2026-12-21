@@ -320,13 +320,44 @@ export function FullScreenScoreboard({
         : "Vertikal";
 
   const panelOrder: TeamSide[] = swappedSides ? ["B", "A"] : ["A", "B"];
+  const hasFooterBar = totalPoints === 0 || isComplete;
 
-  const renderPanel = (team: TeamSide) => {
+  const scoreFontClass =
+    layoutMode === "horizontal"
+      ? "text-[clamp(4rem,22vw,14.5rem)] landscape:text-[clamp(5.5rem,32dvh,15rem)]"
+      : layoutMode === "vertical"
+        ? "text-[clamp(4.8rem,19dvh,13rem)] landscape:text-[clamp(3.2rem,17dvh,8.5rem)]"
+        : "text-[clamp(4.8rem,19dvh,13rem)] landscape:text-[clamp(5.5rem,32dvh,15rem)]";
+
+  const renderPanel = (team: TeamSide, isFirstPanel: boolean) => {
     const isA = team === "A";
     const names = isA ? teamANames : teamBNames;
     const score = isA ? scoreA : scoreB;
     const isServing = !serve.isComplete && serve.servingTeam === team;
     const offset = dragOffset[team];
+
+    const panelSafePadClass =
+      layoutMode === "horizontal"
+        ? isFirstPanel
+          ? "pl-safe pr-3"
+          : "pl-3 pr-safe"
+        : layoutMode === "vertical"
+          ? "px-safe"
+          : isFirstPanel
+            ? "px-safe landscape:pl-safe landscape:pr-4"
+            : "px-safe landscape:pl-4 landscape:pr-safe";
+
+    const undoPosClass = isFirstPanel
+      ? hasFooterBar
+        ? "bottom-3 left-[max(0.75rem,env(safe-area-inset-left))]"
+        : layoutMode === "horizontal"
+          ? "bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))]"
+          : layoutMode === "vertical"
+            ? "bottom-3 left-[max(0.75rem,env(safe-area-inset-left))]"
+            : "bottom-3 left-[max(0.75rem,env(safe-area-inset-left))] landscape:bottom-[max(0.75rem,env(safe-area-inset-bottom))]"
+      : hasFooterBar
+        ? "bottom-3 right-[max(0.75rem,env(safe-area-inset-right))]"
+        : "bottom-[max(0.75rem,env(safe-area-inset-bottom))] right-[max(0.75rem,env(safe-area-inset-right))]";
 
     return (
       <div
@@ -335,7 +366,7 @@ export function FullScreenScoreboard({
         onPointerMove={(e) => handlePointerMove(team, e)}
         onPointerUp={(e) => handlePointerUp(team, e)}
         onPointerCancel={() => handlePointerCancel(team)}
-        className={`relative flex flex-1 cursor-pointer flex-col items-center justify-center overflow-hidden p-4 transition-colors active:brightness-110 ${
+        className={`relative flex flex-1 cursor-pointer flex-col items-center justify-center overflow-hidden py-3 transition-colors active:brightness-110 ${panelSafePadClass} ${
           isA
             ? "bg-gradient-to-br from-[#0C2D48] via-[#0A2239] to-[#071526]"
             : "bg-gradient-to-br from-[#3D1225] via-[#2D0E1D] to-[#1A0913]"
@@ -376,7 +407,7 @@ export function FullScreenScoreboard({
         )}
 
         {/* Team label + names */}
-        <div className="pointer-events-none text-center">
+        <div className="pointer-events-none max-w-full px-2 text-center">
           <p
             className={`text-xs font-extrabold uppercase tracking-[0.2em] ${
               isA ? "text-[#38BDF8]" : "text-[#FB7185]"
@@ -384,7 +415,7 @@ export function FullScreenScoreboard({
           >
             TIM {team}
           </p>
-          <p className="mt-1 text-base font-bold text-white/95 sm:text-xl">
+          <p className="mt-1 line-clamp-2 text-base font-bold leading-snug text-white/95 sm:text-xl">
             {names[0]}{" "}
             <span className={isA ? "text-[#38BDF8]/70" : "text-[#FB7185]/70"}>
               &
@@ -443,13 +474,12 @@ export function FullScreenScoreboard({
 
         {/* Massive Score Number */}
         <div
-          className={`pointer-events-none my-1 font-mono font-extrabold leading-none tabular-nums text-white transition-transform ${
+          className={`pointer-events-none my-1 font-mono font-extrabold leading-none tabular-nums text-white transition-transform ${scoreFontClass} ${
             isA
               ? "drop-shadow-[0_6px_24px_rgba(56,189,248,0.35)]"
               : "drop-shadow-[0_6px_24px_rgba(251,113,133,0.35)]"
           }`}
           style={{
-            fontSize: "clamp(5.2rem, 23vmin, 14.5rem)",
             transform: `translateY(${offset * 0.25}px)`,
           }}
         >
@@ -457,26 +487,22 @@ export function FullScreenScoreboard({
         </div>
 
         <div
-          className={`pointer-events-none flex items-center gap-3 text-[11px] font-medium ${
+          className={`pointer-events-none flex items-center gap-2.5 text-[11px] font-medium ${
             isA ? "text-[#7DD3FC]/75" : "text-[#FDA4AF]/75"
-          } ${totalPoints === 0 ? "landscape-compact:opacity-0" : ""}`}
+          } ${hasFooterBar ? "landscape-compact:hidden" : ""}`}
         >
-          <span>Tap layar +1</span>
+          <span>Tap +1</span>
           <span>•</span>
           <span>Slide ↓ -1</span>
         </div>
 
-        {/* Small fallback minus button */}
+        {/* Fallback minus button (44x44 touch target) */}
         <button
           type="button"
           onClick={() => applyDelta(team, -1)}
           disabled={score === 0}
           aria-label={`Kurangi skor Tim ${team}`}
-          className={`absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] ${
-            team === panelOrder[0]
-              ? "left-[max(0.75rem,env(safe-area-inset-left))]"
-              : "right-[max(0.75rem,env(safe-area-inset-right))]"
-          } flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-black/25 text-white/70 transition hover:bg-black/45 hover:text-white disabled:opacity-25`}
+          className={`absolute ${undoPosClass} flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-black/30 text-white/75 transition hover:bg-black/50 hover:text-white active:scale-95 disabled:opacity-25`}
         >
           <RotateCcw className="h-4 w-4" />
         </button>
@@ -511,13 +537,14 @@ export function FullScreenScoreboard({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 sm:gap-2">
           {/* Flip Left/Right Sides button */}
           <button
             type="button"
             onClick={onToggleSwappedSides}
+            aria-label="Tukar sisi tampilan Tim A dan Tim B"
             title="Tukar sisi tampilan Tim A & Tim B di layar ini"
-            className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+            className={`touch-hit flex h-9 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold transition ${
               swappedSides
                 ? "bg-[#D4FF00]/20 text-[#D4FF00]"
                 : "bg-white/10 text-white/90 hover:bg-white/20"
@@ -530,11 +557,12 @@ export function FullScreenScoreboard({
           <button
             type="button"
             onClick={cycleLayout}
+            aria-label={`Ganti orientasi papan skor (saat ini ${layoutLabel})`}
             title="Ganti orientasi papan skor"
-            className="flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1.5 text-xs font-semibold text-white/90 transition hover:bg-white/20"
+            className="touch-hit flex h-9 items-center gap-1 rounded-lg bg-white/10 px-2.5 text-xs font-semibold text-white/90 transition hover:bg-white/20"
           >
             <Smartphone className="h-3.5 w-3.5" />
-            <span>{layoutLabel}</span>
+            <span className="hidden min-[380px]:inline">{layoutLabel}</span>
           </button>
 
           <button
@@ -542,7 +570,7 @@ export function FullScreenScoreboard({
             onClick={toggleSoundMute}
             title={soundMuted ? "Aktifkan suara skor" : "Bisukan suara skor"}
             aria-label={soundMuted ? "Aktifkan suara skor" : "Bisukan suara skor"}
-            className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${
+            className={`touch-hit flex h-9 w-9 items-center justify-center rounded-lg transition ${
               soundMuted
                 ? "bg-white/5 text-white/40 hover:bg-white/15 hover:text-white/80"
                 : "bg-white/10 text-[#D4FF00] hover:bg-white/20"
@@ -558,8 +586,9 @@ export function FullScreenScoreboard({
           <button
             type="button"
             onClick={onOpenQuickScore}
+            aria-label="Buka Quick Score"
             title="Quick Score 21"
-            className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 text-white/90 transition hover:bg-white/20"
+            className="touch-hit flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 text-white/90 transition hover:bg-white/20"
           >
             <SlidersHorizontal className="h-4 w-4" />
           </button>
@@ -567,8 +596,13 @@ export function FullScreenScoreboard({
           <button
             type="button"
             onClick={toggleNativeFullscreen}
+            aria-label={
+              isNativeFullscreen
+                ? "Keluar dari Fullscreen Browser"
+                : "Masuk ke Fullscreen Browser"
+            }
             title="Fullscreen Browser"
-            className="hidden h-8 w-8 items-center justify-center rounded-lg bg-white/10 text-white/90 transition hover:bg-white/20 sm:flex"
+            className="touch-hit hidden h-9 w-9 items-center justify-center rounded-lg bg-white/10 text-white/90 transition hover:bg-white/20 sm:flex"
           >
             {isNativeFullscreen ? (
               <Minimize2 className="h-4 w-4" />
@@ -581,7 +615,7 @@ export function FullScreenScoreboard({
             type="button"
             onClick={onClose}
             aria-label="Tutup Full Screen Scoreboard"
-            className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 text-white/90 transition hover:bg-rose-500/30 hover:text-rose-200"
+            className="touch-hit flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 text-white/90 transition hover:bg-rose-500/30 hover:text-rose-200"
           >
             <X className="h-4 w-4" />
           </button>
@@ -590,13 +624,13 @@ export function FullScreenScoreboard({
 
       {/* Main Split Score Panels */}
       <div
-        className={`relative flex flex-1 overflow-hidden ${flexDirectionClass}`}
+        className={`relative flex min-h-0 flex-1 overflow-hidden ${flexDirectionClass}`}
       >
-        {renderPanel(panelOrder[0])}
+        {renderPanel(panelOrder[0], true)}
 
         {/* Divider */}
         <div
-          className={`z-10 bg-white/15 ${
+          className={`z-10 shrink-0 bg-white/15 ${
             layoutMode === "horizontal"
               ? "h-full w-1"
               : layoutMode === "vertical"
@@ -605,7 +639,7 @@ export function FullScreenScoreboard({
           }`}
         />
 
-        {renderPanel(panelOrder[1])}
+        {renderPanel(panelOrder[1], false)}
 
         {/* Switch Serve Flash Pill */}
         {switchBannerTeam && !isComplete && (
@@ -620,11 +654,13 @@ export function FullScreenScoreboard({
             </div>
           </div>
         )}
+      </div>
 
-        {/* First-server quick picker (visible ONLY at 0-0 before first point) */}
-        {totalPoints === 0 && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-5 z-30 flex justify-center px-4 pb-safe">
-            <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-white/15 bg-[#070B14]/92 px-3 py-1.5 text-xs shadow-2xl backdrop-blur-md">
+      {/* Dedicated Non-Overlapping Footer Bar (0-0 first-server picker OR 21-point finish CTA) */}
+      {hasFooterBar && (
+        <div className="z-20 shrink-0 border-t border-white/10 bg-[#070B14]/95 px-safe py-2.5 pb-safe backdrop-blur-md landscape-compact:py-1.5">
+          {totalPoints === 0 ? (
+            <div className="mx-auto flex w-fit items-center gap-2 rounded-full border border-white/15 bg-[#0F1624] px-3 py-1 text-xs">
               <span className="pl-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#8B9BB4]">
                 Servis Pertama:
               </span>
@@ -655,23 +691,20 @@ export function FullScreenScoreboard({
                 TIM B
               </button>
             </div>
-          </div>
-        )}
-
-        {/* Complete 21-point CTA floating banner */}
-        {isComplete && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-5 z-30 flex justify-center px-4 pb-safe">
-            <button
-              type="button"
-              onClick={canEdit ? onFinishMatch : onRequestUnlock}
-              className="pointer-events-auto flex items-center gap-2 rounded-2xl bg-[#D4FF00] px-6 py-4 text-sm font-black tracking-wide text-[#070B14] shadow-[0_12px_36px_rgba(212,255,0,0.45)] transition hover:brightness-105 active:scale-95 sm:text-base"
-            >
-              <CheckCircle2 className="h-5 w-5" />
-              SIMPAN SKOR ({scoreA} – {scoreB}) & LANJUT
-            </button>
-          </div>
-        )}
-      </div>
+          ) : (
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={canEdit ? onFinishMatch : onRequestUnlock}
+                className="flex w-full max-w-md items-center justify-center gap-2 rounded-2xl bg-[#D4FF00] px-6 py-3.5 text-sm font-black tracking-wide text-[#070B14] shadow-[0_8px_28px_rgba(212,255,0,0.35)] transition hover:brightness-105 active:scale-[0.98] landscape-compact:py-2.5 sm:text-base"
+              >
+                <CheckCircle2 className="h-5 w-5" />
+                SIMPAN SKOR ({scoreA} – {scoreB}) & LANJUT
+              </button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
