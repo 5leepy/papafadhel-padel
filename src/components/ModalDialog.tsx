@@ -67,7 +67,7 @@ export function ModalDialog({
         }
         pressedOutsideRef.current = false;
       }}
-      className={`m-auto w-[calc(100%-2rem)] ${maxWidthClass} rounded-2xl border border-white/10 bg-[#0F1624] p-0 text-[#F8FAFC] shadow-2xl open:flex open:flex-col open:animate-in open:fade-in-0 open:zoom-in-95 duration-150 max-h-[85dvh] landscape-compact:max-h-[92dvh]`}
+      className={`m-auto w-[calc(100%-2rem)] ${maxWidthClass} rounded-2xl border border-white/10 bg-[#0F1624] p-0 text-[#F8FAFC] shadow-2xl open:flex open:flex-col open:animate-in open:fade-in-0 open:zoom-in-95 animation-duration-150 max-h-[85dvh] landscape-compact:max-h-[92dvh]`}
     >
       <div className="flex shrink-0 items-start justify-between gap-3 border-b border-white/[0.08] px-5 py-4 landscape-compact:py-2.5">
         <div className="min-w-0">

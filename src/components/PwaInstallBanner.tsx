@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Download, Share, X } from "lucide-react";
+
+const subscribeNoop = () => () => {};
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -48,9 +50,15 @@ function wasRecentlyDismissed(): boolean {
 export function PwaInstallBanner() {
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
-  const [showIosGuide, setShowIosGuide] = useState(false);
-  const [dismissed, setDismissed] = useState(true);
+  const [userDismissed, setUserDismissed] = useState(false);
+  const [installed, setInstalled] = useState(false);
   const [installing, setInstalling] = useState(false);
+
+  const isIosEligible = useSyncExternalStore(
+    subscribeNoop,
+    () => !isStandaloneMode() && !wasRecentlyDismissed() && isIosSafari(),
+    () => false
+  );
 
   useEffect(() => {
     // Already running as installed PWA -> never show
@@ -61,22 +69,15 @@ export function PwaInstallBanner() {
     const handleBeforeInstall = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e as BeforeInstallPromptEvent);
-      setDismissed(false);
     };
 
     const handleAppInstalled = () => {
       setDeferredPrompt(null);
-      setShowIosGuide(false);
-      setDismissed(true);
+      setInstalled(true);
     };
 
     window.addEventListener("beforeinstallprompt", handleBeforeInstall);
     window.addEventListener("appinstalled", handleAppInstalled);
-
-    if (isIosSafari()) {
-      setShowIosGuide(true);
-      setDismissed(false);
-    }
 
     return () => {
       window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
@@ -85,7 +86,7 @@ export function PwaInstallBanner() {
   }, []);
 
   const handleDismiss = () => {
-    setDismissed(true);
+    setUserDismissed(true);
     try {
       window.localStorage.setItem(DISMISS_KEY, String(Date.now()));
     } catch {
@@ -101,14 +102,16 @@ export function PwaInstallBanner() {
       const { outcome } = await deferredPrompt.userChoice;
       if (outcome === "accepted") {
         setDeferredPrompt(null);
-        setDismissed(true);
+        setInstalled(true);
       }
     } finally {
       setInstalling(false);
     }
   };
 
-  if (dismissed || (!deferredPrompt && !showIosGuide)) {
+  const showIosGuide = isIosEligible && !deferredPrompt;
+
+  if (userDismissed || installed || (!deferredPrompt && !showIosGuide)) {
     return null;
   }
 

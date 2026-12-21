@@ -8,7 +8,6 @@ import { toast } from "sonner";
 import {
   ArrowLeft,
   ArrowLeftRight,
-  Check,
   CheckCircle2,
   ChevronRight,
   ClipboardCopy,
@@ -154,7 +153,10 @@ export function SessionRoomClient({
   const [deleteSessionModalOpen, setDeleteSessionModalOpen] = useState(false);
 
   const [sortBy, setSortBy] = useState<"avg" | "total">("avg");
-  const [firstServer, setFirstServer] = useState<TeamSide>("A");
+  const [firstServerByMatch, setFirstServerByMatch] = useState<{
+    matchId: string | null;
+    side: TeamSide;
+  }>({ matchId: null, side: "A" });
   const [swappedSides, setSwappedSides] = useState(false);
   const [newPlayerName, setNewPlayerName] = useState("");
   const [busyAction, setBusyAction] = useState<string | null>(null);
@@ -166,14 +168,16 @@ export function SessionRoomClient({
     y: number;
   } | null>(null);
 
-  const showToast = useCallback((msg: string) => {
-    const isError = /^(gagal|minimal|tidak)/i.test(msg);
-    if (isError) {
-      toast.error(msg);
-    } else {
-      toast.success(msg);
-    }
-  }, []);
+  const showToast = useCallback(
+    (msg: string, type: "success" | "error" = "success") => {
+      if (type === "error") {
+        toast.error(msg);
+      } else {
+        toast.success(msg);
+      }
+    },
+    []
+  );
 
   const refreshSession = useCallback(async () => {
     try {
@@ -272,10 +276,22 @@ export function SessionRoomClient({
     [matches]
   );
 
-  // Reset first server to Team A whenever a new round starts
-  useEffect(() => {
-    setFirstServer("A");
-  }, [activeMatch?.id]);
+  const firstServer: TeamSide =
+    activeMatch && firstServerByMatch.matchId === activeMatch.id
+      ? firstServerByMatch.side
+      : "A";
+
+  const setFirstServer = useCallback(
+    (next: TeamSide | ((prev: TeamSide) => TeamSide)) => {
+      const matchId = activeMatch?.id ?? null;
+      setFirstServerByMatch((prev) => {
+        const currentSide = prev.matchId === matchId ? prev.side : "A";
+        const resolved = typeof next === "function" ? next(currentSide) : next;
+        return { matchId, side: resolved };
+      });
+    },
+    [activeMatch?.id]
+  );
 
   const completedMatches = useMemo(
     () =>
@@ -344,7 +360,10 @@ export function SessionRoomClient({
 
   const requirePin = (): string | null => {
     if (lockState.isLocked) {
-      showToast("Sesi sudah terkunci (lewat H+1). Buka paksa lewat menu Admin.");
+      showToast(
+        "Sesi sudah terkunci (lewat H+1). Buka paksa lewat menu Admin.",
+        "error"
+      );
       return null;
     }
     if (pin) return pin;
@@ -387,7 +406,7 @@ export function SessionRoomClient({
       await navigator.clipboard.writeText(recap);
       showToast("Rekap WA tersalin");
     } catch {
-      showToast("Gagal menyalin rekap");
+      showToast("Gagal menyalin rekap", "error");
     }
   };
 
@@ -397,7 +416,7 @@ export function SessionRoomClient({
 
     const proposed = generateNextAmericanoMatch(sessionPlayers, matches);
     if (!proposed) {
-      showToast("Minimal 4 pemain aktif");
+      showToast("Minimal 4 pemain aktif", "error");
       return;
     }
 
@@ -418,7 +437,10 @@ export function SessionRoomClient({
       await refreshSession();
       showToast(`Ronde ${nextRoundNumber} siap`);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Gagal membuat ronde");
+      showToast(
+        err instanceof Error ? err.message : "Gagal membuat ronde",
+        "error"
+      );
     } finally {
       setBusyAction(null);
     }
@@ -439,7 +461,7 @@ export function SessionRoomClient({
       excludeSignatures: excluded,
     });
     if (!proposed) {
-      showToast("Tidak cukup pemain aktif");
+      showToast("Tidak cukup pemain aktif", "error");
       return;
     }
 
@@ -455,7 +477,10 @@ export function SessionRoomClient({
       await refreshSession();
       showToast("Komposisi diacak ulang");
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Gagal acak ulang");
+      showToast(
+        err instanceof Error ? err.message : "Gagal acak ulang",
+        "error"
+      );
     } finally {
       setBusyAction(null);
     }
@@ -482,7 +507,10 @@ export function SessionRoomClient({
         scoreB: nextB,
       });
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Gagal update skor");
+      showToast(
+        err instanceof Error ? err.message : "Gagal update skor",
+        "error"
+      );
       await refreshSession();
     }
   };
@@ -490,9 +518,9 @@ export function SessionRoomClient({
   const handleCompleteActiveMatch = async (
     scoreA?: number,
     scoreB?: number
-  ) => {
+  ): Promise<boolean> => {
     const currentPin = requirePin();
-    if (!currentPin || !activeMatch) return;
+    if (!currentPin || !activeMatch) return false;
 
     const finalA = scoreA ?? activeMatch.score_a;
     const finalB = scoreB ?? activeMatch.score_b;
@@ -509,8 +537,13 @@ export function SessionRoomClient({
       setFullScreenOpen(false);
       await refreshSession();
       showToast(`Ronde ${activeMatch.round_number} selesai (${finalA}–${finalB})`);
+      return true;
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Gagal menyimpan skor");
+      showToast(
+        err instanceof Error ? err.message : "Gagal menyimpan skor",
+        "error"
+      );
+      return false;
     } finally {
       setBusyAction(null);
     }
@@ -537,7 +570,10 @@ export function SessionRoomClient({
       await refreshSession();
       showToast(`${clean} masuk antrian`);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Gagal menambah pemain");
+      showToast(
+        err instanceof Error ? err.message : "Gagal menambah pemain",
+        "error"
+      );
     } finally {
       setBusyAction(null);
     }
@@ -569,7 +605,10 @@ export function SessionRoomClient({
             : "Pulang";
       showToast(`${getPlayerName(playerId)} • ${label}`);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Gagal ubah status");
+      showToast(
+        err instanceof Error ? err.message : "Gagal ubah status",
+        "error"
+      );
       await refreshSession();
     }
   };
@@ -584,7 +623,10 @@ export function SessionRoomClient({
       await refreshSession();
       showToast("Match dihapus");
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Gagal menghapus match");
+      showToast(
+        err instanceof Error ? err.message : "Gagal menghapus match",
+        "error"
+      );
     } finally {
       setBusyAction(null);
     }
@@ -610,7 +652,10 @@ export function SessionRoomClient({
         nextStatus === "completed" ? "Sesi selesai • MVP tercatat!" : "Sesi dibuka kembali"
       );
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Gagal ubah status sesi");
+      showToast(
+        err instanceof Error ? err.message : "Gagal ubah status sesi",
+        "error"
+      );
     } finally {
       setBusyAction(null);
     }
@@ -1802,7 +1847,7 @@ export function SessionRoomClient({
       {/* Quick Score Modal (Active Match) */}
       {activeMatch && (
         <QuickScoreModal
-          key={`${activeMatch.id}-${activeMatch.score_a}-${quickScoreOpen}`}
+          key={`${activeMatch.id}-${quickScoreOpen ? "open" : "closed"}`}
           open={quickScoreOpen}
           onClose={() => setQuickScoreOpen(false)}
           targetPoints={session.target_points}
@@ -1815,9 +1860,7 @@ export function SessionRoomClient({
             getPlayerName(activeMatch.team_b_p2),
           ]}
           initialScoreA={activeMatch.score_a}
-          onSubmit={async (a, b) => {
-            await handleCompleteActiveMatch(a, b);
-          }}
+          onSubmit={async (a, b) => handleCompleteActiveMatch(a, b)}
         />
       )}
 
@@ -1839,16 +1882,24 @@ export function SessionRoomClient({
           initialScoreA={editingHistoryMatch.score_a}
           onSubmit={async (a, b) => {
             const currentPin = requirePin();
-            if (!currentPin) return;
-            await rpcUpdateMatchScore({
-              matchId: editingHistoryMatch.id,
-              pin: currentPin,
-              scoreA: a,
-              scoreB: b,
-              status: "completed",
-            });
-            await refreshSession();
-            showToast(`Skor R${editingHistoryMatch.round_number} diperbarui`);
+            if (!currentPin) return false;
+            try {
+              await rpcUpdateMatchScore({
+                matchId: editingHistoryMatch.id,
+                pin: currentPin,
+                scoreA: a,
+                scoreB: b,
+                status: "completed",
+              });
+              await refreshSession();
+              showToast(`Skor R${editingHistoryMatch.round_number} diperbarui`);
+              return true;
+            } catch (err) {
+              const msg =
+                err instanceof Error ? err.message : "Gagal memperbarui skor";
+              showToast(msg, "error");
+              throw err;
+            }
           }}
         />
       )}
@@ -1856,6 +1907,7 @@ export function SessionRoomClient({
       {/* Swap Players Modal */}
       {activeMatch && (
         <SwapPlayersModal
+          key={`${activeMatch.id}-${swapModalOpen ? "open" : "closed"}`}
           open={swapModalOpen}
           onClose={() => setSwapModalOpen(false)}
           activePlayers={activePlayers}
@@ -1864,15 +1916,23 @@ export function SessionRoomClient({
           initialTeamB={[activeMatch.team_b_p1, activeMatch.team_b_p2]}
           onSave={async (teamA, teamB) => {
             const currentPin = requirePin();
-            if (!currentPin) return;
-            await rpcUpdateMatchLineup({
-              matchId: activeMatch.id,
-              pin: currentPin,
-              teamA,
-              teamB,
-            });
-            await refreshSession();
-            showToast("Pemain diperbarui");
+            if (!currentPin) return false;
+            try {
+              await rpcUpdateMatchLineup({
+                matchId: activeMatch.id,
+                pin: currentPin,
+                teamA,
+                teamB,
+              });
+              await refreshSession();
+              showToast("Pemain diperbarui");
+              return true;
+            } catch (err) {
+              const msg =
+                err instanceof Error ? err.message : "Gagal memperbarui pemain";
+              showToast(msg, "error");
+              throw err;
+            }
           }}
         />
       )}
@@ -2163,7 +2223,10 @@ function SwapPlayersModal({
   getPlayerName: (id: string) => string;
   initialTeamA: [string, string];
   initialTeamB: [string, string];
-  onSave: (teamA: [string, string], teamB: [string, string]) => Promise<void>;
+  onSave: (
+    teamA: [string, string],
+    teamB: [string, string]
+  ) => Promise<boolean | void>;
 }) {
   const [slots, setSlots] = useState<[string, string, string, string]>([
     initialTeamA[0],
@@ -2173,25 +2236,18 @@ function SwapPlayersModal({
   ]);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    if (open) {
-      setSlots([
-        initialTeamA[0],
-        initialTeamA[1],
-        initialTeamB[0],
-        initialTeamB[1],
-      ]);
-    }
-  }, [open, initialTeamA, initialTeamB]);
-
   const hasDuplicates = new Set(slots).size !== 4;
 
   const handleConfirm = async () => {
     if (hasDuplicates) return;
     setSaving(true);
     try {
-      await onSave([slots[0], slots[1]], [slots[2], slots[3]]);
-      onClose();
+      const result = await onSave([slots[0], slots[1]], [slots[2], slots[3]]);
+      if (result !== false) {
+        onClose();
+      }
+    } catch {
+      // Error already surfaced via toast; keep sheet open
     } finally {
       setSaving(false);
     }

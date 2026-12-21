@@ -22,7 +22,7 @@ import {
   computeSessionStandings,
 } from "@/lib/standings";
 import { getSessionLockState } from "@/lib/session-lock";
-import { formatPlayerName } from "@/lib/format";
+import { formatDateWib, formatPlayerName } from "@/lib/format";
 import { rpcCreateSession } from "@/lib/supabase";
 import { saveSessionPin } from "@/lib/pin-storage";
 import { ManageMembersModal } from "./ManageMembersModal";
@@ -43,9 +43,7 @@ interface HomeClientProps {
 }
 
 function generateDefaultTitle(): string {
-  const day = new Intl.DateTimeFormat("id-ID", { weekday: "long" }).format(
-    new Date()
-  );
+  const day = formatDateWib(new Date(), { weekday: "long" });
   return `Mabar ${day}`;
 }
 
@@ -460,11 +458,11 @@ export function HomeClient({
                           )}
                         </div>
                         <p className="mt-1 font-mono text-[11px] text-[#64748B]">
-                          {new Intl.DateTimeFormat("id-ID", {
+                          {formatDateWib(s.played_at, {
                             day: "numeric",
                             month: "short",
                             year: "numeric",
-                          }).format(new Date(s.played_at))}{" "}
+                          })}{" "}
                           • {playerCount} Pemain • {roundCount} Ronde
                         </p>
                       </div>

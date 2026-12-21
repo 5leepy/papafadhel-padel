@@ -66,6 +66,9 @@ export function FullScreenScoreboard({
   const containerRef = useRef<HTMLDivElement>(null);
   const prevTotalRef = useRef<number>(scoreA + scoreB);
   const feedbackCounterRef = useRef<number>(0);
+  const switchBannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
   const [layoutMode, setLayoutMode] = useState<LayoutMode>("auto");
   const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
   const [soundMuted, setSoundMutedState] = useState<boolean>(() =>
@@ -100,24 +103,55 @@ export function FullScreenScoreboard({
     const prev = prevTotalRef.current;
     prevTotalRef.current = totalPoints;
 
+    if (isComplete) {
+      if (switchBannerTimerRef.current) {
+        clearTimeout(switchBannerTimerRef.current);
+        switchBannerTimerRef.current = null;
+      }
+      return;
+    }
+
     if (totalPoints > prev && serve.isSwitchPoint) {
+      if (switchBannerTimerRef.current) {
+        clearTimeout(switchBannerTimerRef.current);
+      }
       setSwitchBannerTeam(serve.servingTeam);
       playServeSwitchSound();
       if (typeof navigator !== "undefined" && "vibrate" in navigator) {
         navigator.vibrate([25, 45, 25]);
       }
-      const timer = setTimeout(() => setSwitchBannerTeam(null), 2400);
-      return () => clearTimeout(timer);
+      switchBannerTimerRef.current = setTimeout(() => {
+        setSwitchBannerTeam(null);
+        switchBannerTimerRef.current = null;
+      }, 2400);
     }
-  }, [totalPoints, serve.isSwitchPoint, serve.servingTeam]);
+  }, [totalPoints, serve.isSwitchPoint, serve.servingTeam, isComplete]);
+
+  // Ensure switch banner timer and native fullscreen are cleaned up on unmount
+  useEffect(() => {
+    return () => {
+      if (switchBannerTimerRef.current) {
+        clearTimeout(switchBannerTimerRef.current);
+      }
+      if (typeof document !== "undefined" && document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      }
+    };
+  }, []);
 
   // Screen Wake Lock so the courtside phone never dims/sleeps
   useEffect(() => {
     let wakeLock: WakeLockSentinel | null = null;
+    let cancelled = false;
     const requestWakeLock = async () => {
       try {
         if ("wakeLock" in navigator) {
-          wakeLock = await navigator.wakeLock.request("screen");
+          const sentinel = await navigator.wakeLock.request("screen");
+          if (cancelled) {
+            sentinel.release().catch(() => {});
+            return;
+          }
+          wakeLock = sentinel;
         }
       } catch {
         // Optional progressive enhancement
@@ -126,13 +160,14 @@ export function FullScreenScoreboard({
     requestWakeLock();
 
     const handleVisibility = () => {
-      if (document.visibilityState === "visible") {
+      if (document.visibilityState === "visible" && !cancelled) {
         requestWakeLock();
       }
     };
     document.addEventListener("visibilitychange", handleVisibility);
 
     return () => {
+      cancelled = true;
       document.removeEventListener("visibilitychange", handleVisibility);
       wakeLock?.release().catch(() => {});
     };

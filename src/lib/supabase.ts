@@ -43,7 +43,7 @@ export function mapRpcError(message?: string): string {
   if (message.includes("PIN_LENGTH_INVALID")) return "PIN harus 4–8 karakter.";
   if (message.includes("TITLE_REQUIRED")) return "Nama sesi tidak boleh kosong.";
   if (message.includes("PLAYER_NAME_EMPTY")) return "Nama pemain tidak boleh kosong.";
-  if (message.includes("INVALID_SCORE")) return "Skor tidak valid untuk batas 21 poin.";
+  if (message.includes("INVALID_SCORE")) return "Skor tidak valid untuk target poin sesi ini.";
   if (message.includes("SESSION_LOCKED"))
     return "Sesi sudah terkunci (lewat H+1). Gunakan Master PIN Admin untuk membuka paksa.";
   if (message.includes("SESSION_NOT_FOUND")) return "Sesi tidak ditemukan.";

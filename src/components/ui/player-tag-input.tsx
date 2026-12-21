@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { mergePlayerNames } from "@/lib/format";
 
 interface PlayerTagInputProps {
   value: string[];
@@ -24,21 +25,10 @@ export function PlayerTagInput({
   const inputRef = useRef<HTMLInputElement>(null);
 
   const commitDraft = (raw: string) => {
-    const parts = raw
-      .split(/[\n,]+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (parts.length === 0) return;
-
-    const existingLower = new Set(value.map((n) => n.toLowerCase()));
-    const next = [...value];
-    for (const part of parts) {
-      if (!existingLower.has(part.toLowerCase())) {
-        next.push(part);
-        existingLower.add(part.toLowerCase());
-      }
+    const next = mergePlayerNames(value, raw);
+    if (next !== value) {
+      onChange(next);
     }
-    onChange(next);
     setDraft("");
   };
 
@@ -94,6 +84,9 @@ export function PlayerTagInput({
           value={draft}
           onFocus={() => setFocused(true)}
           onBlur={() => {
+            if (draft.trim()) {
+              commitDraft(draft);
+            }
             setTimeout(() => setFocused(false), 120);
           }}
           onChange={(e) => {

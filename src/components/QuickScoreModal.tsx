@@ -11,7 +11,11 @@ interface QuickScoreModalProps {
   teamANames: [string, string];
   teamBNames: [string, string];
   initialScoreA: number;
-  onSubmit: (scoreA: number, scoreB: number, completeMatch: boolean) => Promise<void>;
+  onSubmit: (
+    scoreA: number,
+    scoreB: number,
+    completeMatch: boolean
+  ) => Promise<boolean | void>;
 }
 
 export function QuickScoreModal({
@@ -25,15 +29,21 @@ export function QuickScoreModal({
 }: QuickScoreModalProps) {
   const [selectedA, setSelectedA] = useState<number>(initialScoreA);
   const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const scoreB = Math.max(0, targetPoints - selectedA);
   const options = Array.from({ length: targetPoints + 1 }, (_, i) => i);
 
   const handleConfirm = async () => {
     setSaving(true);
+    setErrorMsg(null);
     try {
-      await onSubmit(selectedA, scoreB, true);
-      onClose();
+      const result = await onSubmit(selectedA, scoreB, true);
+      if (result !== false) {
+        onClose();
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Gagal menyimpan skor");
     } finally {
       setSaving(false);
     }
@@ -98,6 +108,12 @@ export function QuickScoreModal({
             })}
           </div>
         </div>
+
+        {errorMsg && (
+          <p className="rounded-xl bg-rose-500/15 px-3 py-2 text-xs font-semibold text-rose-300">
+            {errorMsg}
+          </p>
+        )}
 
         <button
           type="button"

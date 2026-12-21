@@ -18,3 +18,41 @@ export function formatPlayerName(raw: string): string {
     })
     .join(" ");
 }
+
+/**
+ * Formats a date in Indonesian locale locked to WIB (Asia/Jakarta)
+ * to prevent SSR (UTC) vs browser hydration mismatches.
+ */
+export function formatDateWib(
+  input: string | number | Date,
+  options: Intl.DateTimeFormatOptions
+): string {
+  const date = input instanceof Date ? input : new Date(input);
+  if (Number.isNaN(date.getTime())) return "-";
+  return new Intl.DateTimeFormat("id-ID", {
+    timeZone: "Asia/Jakarta",
+    ...options,
+  }).format(date);
+}
+
+/**
+ * Splits raw comma/newline-separated player input, normalizes names with
+ * formatPlayerName, and appends only case-insensitively unique entries.
+ */
+export function mergePlayerNames(existing: string[], rawInput: string): string[] {
+  const parts = rawInput
+    .split(/[\n,]+/)
+    .map((s) => formatPlayerName(s))
+    .filter(Boolean);
+  if (parts.length === 0) return existing;
+
+  const existingLower = new Set(existing.map((n) => n.toLowerCase()));
+  const next = [...existing];
+  for (const part of parts) {
+    if (!existingLower.has(part.toLowerCase())) {
+      next.push(part);
+      existingLower.add(part.toLowerCase());
+    }
+  }
+  return next;
+}

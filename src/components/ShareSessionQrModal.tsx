@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { Check, Copy, Download, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { ResponsiveSheet } from "./ui/responsive-sheet";
+
+const subscribeNoop = () => () => {};
 
 interface ShareSessionQrModalProps {
   open: boolean;
@@ -22,12 +24,13 @@ export function ShareSessionQrModal({
   targetPoints,
 }: ShareSessionQrModalProps) {
   const [copied, setCopied] = useState(false);
-  const [origin, setOrigin] = useState("");
   const qrWrapperRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    setOrigin(window.location.origin);
-  }, []);
+  const origin = useSyncExternalStore(
+    subscribeNoop,
+    () => window.location.origin,
+    () => ""
+  );
 
   const shareUrl = origin
     ? `${origin}/s/${sessionCode}`

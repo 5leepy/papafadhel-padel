@@ -1,4 +1,5 @@
 import type { Match, PlayerStanding, Session } from "./types";
+import { formatDateWib } from "./format";
 
 export function formatWhatsAppRecap(params: {
   session: Session;
@@ -9,12 +10,12 @@ export function formatWhatsAppRecap(params: {
   const { session, standings, matches, minMatchesForMvp } = params;
   const completedCount = matches.filter((m) => m.status === "completed").length;
 
-  const dateStr = new Intl.DateTimeFormat("id-ID", {
+  const dateStr = formatDateWib(session.played_at, {
     weekday: "long",
     day: "numeric",
     month: "short",
     year: "numeric",
-  }).format(new Date(session.played_at));
+  });
 
   const mvp = standings.find((s) => s.isMvp);
   const medals = ["🥇", "🥈", "🥉"];
