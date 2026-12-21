@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type {
+  AllTimeStanding,
   Match,
   MatchStatus,
   Player,
@@ -8,6 +9,7 @@ import type {
   SessionMode,
   SessionPlayer,
   SessionStatus,
+  SessionSummary,
 } from "./types";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -48,38 +50,165 @@ export function mapRpcError(message?: string): string {
     return "Sesi sudah terkunci (lewat H+1). Gunakan Master PIN Admin untuk membuka paksa.";
   if (message.includes("SESSION_NOT_FOUND")) return "Sesi tidak ditemukan.";
   if (message.includes("MATCH_NOT_FOUND")) return "Match tidak ditemukan.";
+  if (message.includes("TOO_MANY_ATTEMPTS"))
+    return "Terlalu banyak percobaan PIN gagal. Tunggu 5 menit lalu coba lagi.";
+  if (message.includes("ACTIVE_MATCH_EXISTS"))
+    return "Ronde aktif sudah berjalan. Selesaikan dulu sebelum mulai ronde baru.";
   return message;
+}
+
+interface AllTimeStandingRow {
+  player_id: string;
+  name: string;
+  avatar_color: string;
+  sessions_played: number;
+  matches_played: number;
+  wins: number;
+  losses: number;
+  total_points: number;
+  avg_points: number | string;
+  win_rate: number | string;
+  mvp_count: number;
+}
+
+interface SessionSummaryRow {
+  session_id: string;
+  player_count: number;
+  completed_rounds: number;
+  mvp_name: string | null;
+  mvp_avg_points: number | string | null;
+}
+
+interface PlayerMatchCountRow {
+  player_id: string;
+  match_count: number;
 }
 
 export async function fetchHomeData(): Promise<{
   sessions: Session[];
   players: Player[];
-  sessionPlayers: SessionPlayer[];
-  matches: Match[];
+  allTimeStandings: AllTimeStanding[];
+  sessionSummaries: Record<string, SessionSummary>;
+  playerMatchCounts: Record<string, number>;
 }> {
   const supabase = getSupabaseClient();
-  const [sessionsRes, playersRes, spRes, matchesRes] = await Promise.all([
-    supabase
-      .from("sessions")
-      .select("*")
-      .order("played_at", { ascending: false })
-      .limit(50),
-    supabase.from("players").select("*").order("name", { ascending: true }),
-    supabase.from("session_players").select("*"),
-    supabase.from("matches").select("*").order("round_number", { ascending: true }),
-  ]);
+  const [sessionsRes, playersRes, allTimeRes, matchCountsRes] =
+    await Promise.all([
+      supabase
+        .from("sessions")
+        .select("*")
+        .order("played_at", { ascending: false })
+        .limit(50),
+      supabase.from("players").select("*").order("name", { ascending: true }),
+      supabase.rpc("get_all_time_standings"),
+      supabase.rpc("get_player_match_counts"),
+    ]);
 
   if (sessionsRes.error) throw new Error(sessionsRes.error.message);
   if (playersRes.error) throw new Error(playersRes.error.message);
-  if (spRes.error) throw new Error(spRes.error.message);
-  if (matchesRes.error) throw new Error(matchesRes.error.message);
+  if (allTimeRes.error) throw new Error(allTimeRes.error.message);
+  if (matchCountsRes.error) throw new Error(matchCountsRes.error.message);
+
+  const sessions = (sessionsRes.data ?? []) as Session[];
+  const sessionIds = sessions.map((s) => s.id);
+
+  const sessionSummaries: Record<string, SessionSummary> = {};
+  if (sessionIds.length > 0) {
+    const summariesRes = await supabase.rpc("get_session_summaries", {
+      p_session_ids: sessionIds,
+    });
+    if (summariesRes.error) throw new Error(summariesRes.error.message);
+    for (const row of (summariesRes.data ?? []) as SessionSummaryRow[]) {
+      sessionSummaries[row.session_id] = {
+        sessionId: row.session_id,
+        playerCount: Number(row.player_count ?? 0),
+        completedRounds: Number(row.completed_rounds ?? 0),
+        mvpName: row.mvp_name ?? null,
+        mvpAvgPoints:
+          row.mvp_avg_points === null || row.mvp_avg_points === undefined
+            ? null
+            : Number(row.mvp_avg_points),
+      };
+    }
+  }
+
+  const allTimeStandings: AllTimeStanding[] = (
+    (allTimeRes.data ?? []) as AllTimeStandingRow[]
+  ).map((row) => ({
+    playerId: row.player_id,
+    name: row.name,
+    avatarColor: row.avatar_color,
+    sessionsPlayed: Number(row.sessions_played ?? 0),
+    matchesPlayed: Number(row.matches_played ?? 0),
+    wins: Number(row.wins ?? 0),
+    losses: Number(row.losses ?? 0),
+    totalPoints: Number(row.total_points ?? 0),
+    avgPoints: Number(row.avg_points ?? 0),
+    winRate: Number(row.win_rate ?? 0),
+    mvpCount: Number(row.mvp_count ?? 0),
+  }));
+
+  const playerMatchCounts: Record<string, number> = {};
+  for (const row of (matchCountsRes.data ?? []) as PlayerMatchCountRow[]) {
+    playerMatchCounts[row.player_id] = Number(row.match_count ?? 0);
+  }
 
   return {
-    sessions: (sessionsRes.data ?? []) as Session[],
+    sessions,
     players: (playersRes.data ?? []) as Player[],
-    sessionPlayers: (spRes.data ?? []) as SessionPlayer[],
-    matches: (matchesRes.data ?? []) as Match[],
+    allTimeStandings,
+    sessionSummaries,
+    playerMatchCounts,
   };
+}
+
+export async function fetchPlayerHistory(playerId: string): Promise<{
+  matches: Match[];
+  sessions: Session[];
+}> {
+  const supabase = getSupabaseClient();
+  const { data: matchData, error: matchErr } = await supabase
+    .from("matches")
+    .select("*")
+    .eq("status", "completed")
+    .or(
+      `team_a_p1.eq.${playerId},team_a_p2.eq.${playerId},team_b_p1.eq.${playerId},team_b_p2.eq.${playerId}`
+    )
+    .order("created_at", { ascending: true });
+
+  if (matchErr) throw new Error(matchErr.message);
+  const matches = (matchData ?? []) as Match[];
+
+  const sessionIds = Array.from(new Set(matches.map((m) => m.session_id)));
+  if (sessionIds.length === 0) {
+    return { matches: [], sessions: [] };
+  }
+
+  const { data: sessionData, error: sessionErr } = await supabase
+    .from("sessions")
+    .select("*")
+    .in("id", sessionIds);
+
+  if (sessionErr) throw new Error(sessionErr.message);
+
+  return {
+    matches,
+    sessions: (sessionData ?? []) as Session[],
+  };
+}
+
+export async function rpcAdminResetSessionPin(
+  sessionId: string,
+  adminPin: string,
+  newPin: string
+): Promise<void> {
+  const supabase = getSupabaseClient();
+  const { error } = await supabase.rpc("admin_reset_session_pin", {
+    p_session_id: sessionId,
+    p_admin_pin: adminPin,
+    p_new_pin: newPin,
+  });
+  if (error) throw new Error(mapRpcError(error.message));
 }
 
 export async function fetchSessionBundleByCode(code: string): Promise<{

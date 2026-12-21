@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -17,14 +17,15 @@ import {
   RefreshCw,
   Settings2,
 } from "lucide-react";
-import {
-  computeAllTimeStandings,
-  computeSessionStandings,
-} from "@/lib/standings";
 import { getSessionLockState } from "@/lib/session-lock";
 import { formatDateWib, formatPlayerName } from "@/lib/format";
-import { rpcCreateSession } from "@/lib/supabase";
-import { saveSessionPin } from "@/lib/pin-storage";
+import { fetchPlayerHistory } from "@/lib/supabase";
+import { apiCreateSession } from "@/lib/api-client";
+import {
+  generateSecurePin,
+  purgeLegacyLocalStoragePins,
+  saveJustCreatedPin,
+} from "@/lib/pin-storage";
 import { ManageMembersModal } from "./ManageMembersModal";
 import { PlayerStatsModal } from "./PlayerStatsModal";
 import { PwaInstallBanner } from "./PwaInstallBanner";
@@ -33,22 +34,25 @@ import { InputOTP, InputOTPGroup, InputOTPSlot } from "./ui/input-otp";
 import { PlayerTagInput } from "./ui/player-tag-input";
 import { ResponsiveSheet } from "./ui/responsive-sheet";
 import pkg from "../../package.json";
-import type { Match, Player, Session, SessionPlayer } from "@/lib/types";
+import type {
+  AllTimeStanding,
+  Match,
+  Player,
+  Session,
+  SessionSummary,
+} from "@/lib/types";
 
 interface HomeClientProps {
   initialSessions: Session[];
   initialPlayers: Player[];
-  initialSessionPlayers: SessionPlayer[];
-  initialMatches: Match[];
+  initialAllTimeStandings: AllTimeStanding[];
+  initialSessionSummaries: Record<string, SessionSummary>;
+  initialPlayerMatchCounts: Record<string, number>;
 }
 
 function generateDefaultTitle(): string {
   const day = formatDateWib(new Date(), { weekday: "long" });
   return `Mabar ${day}`;
-}
-
-function generateRandomPin(): string {
-  return String(Math.floor(1000 + Math.random() * 9000));
 }
 
 function getInitials(name: string): string {
@@ -63,23 +67,59 @@ function getInitials(name: string): string {
 export function HomeClient({
   initialSessions,
   initialPlayers,
-  initialSessionPlayers,
-  initialMatches,
+  initialAllTimeStandings,
+  initialSessionSummaries,
+  initialPlayerMatchCounts,
 }: HomeClientProps) {
   const router = useRouter();
   const [createOpen, setCreateOpen] = useState(false);
   const [manageMembersOpen, setManageMembersOpen] = useState(false);
   const [scoringInfoOpen, setScoringInfoOpen] = useState(false);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
+  const [playerHistory, setPlayerHistory] = useState<{
+    playerId: string;
+    matches: Match[];
+    sessions: Session[];
+  } | null>(null);
   const [showAllArchives, setShowAllArchives] = useState(false);
 
   // Create session form state
   const [title, setTitle] = useState(generateDefaultTitle);
-  const [pin, setPin] = useState("2121");
+  const [pin, setPin] = useState("");
   const [targetPoints, setTargetPoints] = useState(21);
   const [selectedNames, setSelectedNames] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    purgeLegacyLocalStoragePins();
+  }, []);
+
+  useEffect(() => {
+    if (!selectedPlayerId) return;
+    let active = true;
+    fetchPlayerHistory(selectedPlayerId)
+      .then((res) => {
+        if (active) {
+          setPlayerHistory({
+            playerId: selectedPlayerId,
+            matches: res.matches,
+            sessions: res.sessions,
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [selectedPlayerId]);
+
+  const openCreateSheet = () => {
+    setErrorMsg(null);
+    setTitle(generateDefaultTitle());
+    setPin(generateSecurePin());
+    setCreateOpen(true);
+  };
 
   const activeSessions = useMemo(
     () => initialSessions.filter((s) => s.status === "active"),
@@ -91,70 +131,7 @@ export function HomeClient({
     [initialSessions]
   );
 
-  const hallOfFame = useMemo(
-    () =>
-      computeAllTimeStandings(
-        initialPlayers,
-        initialSessions,
-        initialSessionPlayers,
-        initialMatches
-      ),
-    [initialPlayers, initialSessions, initialSessionPlayers, initialMatches]
-  );
-
-  const playerCountBySession = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const sp of initialSessionPlayers) {
-      map.set(sp.session_id, (map.get(sp.session_id) ?? 0) + 1);
-    }
-    return map;
-  }, [initialSessionPlayers]);
-
-  const matchCountBySession = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const m of initialMatches) {
-      if (m.status === "completed") {
-        map.set(m.session_id, (map.get(m.session_id) ?? 0) + 1);
-      }
-    }
-    return map;
-  }, [initialMatches]);
-
-  const mvpBySession = useMemo(() => {
-    const map = new Map<
-      string,
-      { name: string; avgPoints: number; avatarColor: string }
-    >();
-    const spBySession = new Map<string, SessionPlayer[]>();
-    for (const sp of initialSessionPlayers) {
-      const list = spBySession.get(sp.session_id) ?? [];
-      list.push(sp);
-      spBySession.set(sp.session_id, list);
-    }
-    const matchesBySession = new Map<string, Match[]>();
-    for (const m of initialMatches) {
-      const list = matchesBySession.get(m.session_id) ?? [];
-      list.push(m);
-      matchesBySession.set(m.session_id, list);
-    }
-    const playersMap = new Map(initialPlayers.map((p) => [p.id, p]));
-    for (const s of completedSessions) {
-      const { standings } = computeSessionStandings(
-        spBySession.get(s.id) ?? [],
-        playersMap,
-        matchesBySession.get(s.id) ?? []
-      );
-      const mvp = standings.find((p) => p.isMvp) ?? standings[0];
-      if (mvp && mvp.matchesPlayed > 0) {
-        map.set(s.id, {
-          name: mvp.name,
-          avgPoints: mvp.avgPoints,
-          avatarColor: mvp.avatarColor,
-        });
-      }
-    }
-    return map;
-  }, [completedSessions, initialPlayers, initialSessionPlayers, initialMatches]);
+  const hallOfFame = initialAllTimeStandings;
 
   const toggleExistingPlayer = (name: string) => {
     const norm = name.trim().toLowerCase();
@@ -184,16 +161,17 @@ export function HomeClient({
 
     setSubmitting(true);
     try {
-      const created = await rpcCreateSession({
+      const cleanPin = pin.trim();
+      const created = await apiCreateSession({
         title: title.trim() || generateDefaultTitle(),
-        pin: pin.trim(),
+        pin: cleanPin,
         playerNames: finalNames,
         mode: "americano",
         targetPoints,
         courtsCount: 1,
       });
 
-      saveSessionPin(created.id, pin.trim());
+      saveJustCreatedPin(created.id, cleanPin);
       setCreateOpen(false);
       router.push(`/s/${created.code}`);
     } catch (err) {
@@ -235,11 +213,7 @@ export function HomeClient({
 
             <button
               type="button"
-              onClick={() => {
-                setErrorMsg(null);
-                setTitle(generateDefaultTitle());
-                setCreateOpen(true);
-              }}
+              onClick={openCreateSheet}
               className="flex h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#D4FF00] px-3.5 text-[11px] font-black uppercase tracking-wider text-[#070B14] transition hover:brightness-105 active:scale-95 sm:h-11 sm:gap-1.5 sm:px-5 sm:text-xs"
             >
               <Plus className="h-3.5 w-3.5 stroke-[3] sm:h-4 sm:w-4" />
@@ -268,10 +242,7 @@ export function HomeClient({
           {activeSessions.length === 0 ? (
             <button
               type="button"
-              onClick={() => {
-                setErrorMsg(null);
-                setCreateOpen(true);
-              }}
+              onClick={openCreateSheet}
               className="group flex w-full items-center justify-between rounded-2xl border border-white/[0.08] bg-[#0F1624] p-5 text-left transition hover:border-[#D4FF00]/40"
             >
               <div>
@@ -301,13 +272,13 @@ export function HomeClient({
                       <span>•</span>
                       <span>{s.target_points} PTS</span>
                       <span>•</span>
-                      <span>{playerCountBySession.get(s.id) ?? 0} PEMAIN</span>
+                      <span>{initialSessionSummaries[s.id]?.playerCount ?? 0} PEMAIN</span>
                     </div>
                     <h3 className="mt-1 truncate text-lg font-extrabold tracking-tight text-white">
                       {s.title}
                     </h3>
                     <p className="mt-0.5 font-mono text-[11px] text-[#64748B]">
-                      {matchCountBySession.get(s.id) ?? 0} ronde selesai
+                      {initialSessionSummaries[s.id]?.completedRounds ?? 0} ronde selesai
                     </p>
                   </div>
 
@@ -428,10 +399,14 @@ export function HomeClient({
                 ? completedSessions
                 : completedSessions.slice(0, 10)
               ).map((s) => {
-                const mvp = mvpBySession.get(s.id);
+                const summary = initialSessionSummaries[s.id];
+                const mvp =
+                  summary?.mvpName && summary.mvpAvgPoints !== null
+                    ? { name: summary.mvpName, avgPoints: summary.mvpAvgPoints }
+                    : null;
                 const lockState = getSessionLockState(s);
-                const playerCount = playerCountBySession.get(s.id) ?? 0;
-                const roundCount = matchCountBySession.get(s.id) ?? 0;
+                const playerCount = summary?.playerCount ?? 0;
+                const roundCount = summary?.completedRounds ?? 0;
 
                 return (
                   <Link
@@ -528,7 +503,7 @@ export function HomeClient({
           open={manageMembersOpen}
           onClose={() => setManageMembersOpen(false)}
           players={initialPlayers}
-          matches={initialMatches}
+          playerMatchCounts={initialPlayerMatchCounts}
           onUpdated={() => {
             router.refresh();
           }}
@@ -593,7 +568,7 @@ export function HomeClient({
                       </InputOTP>
                       <button
                         type="button"
-                        onClick={() => setPin(generateRandomPin())}
+                        onClick={() => setPin(generateSecurePin())}
                         title="Acak PIN"
                         aria-label="Acak PIN"
                         className="flex h-10 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#162033] text-[#8B9BB4] hover:text-white"
@@ -694,8 +669,16 @@ export function HomeClient({
           onClose={() => setSelectedPlayerId(null)}
           playerId={selectedPlayerId}
           players={initialPlayers}
-          matches={initialMatches}
-          sessions={initialSessions}
+          matches={
+            playerHistory?.playerId === selectedPlayerId
+              ? playerHistory.matches
+              : []
+          }
+          sessions={
+            playerHistory?.playerId === selectedPlayerId
+              ? playerHistory.sessions
+              : initialSessions
+          }
           scopeLabel="Statistik All-Time"
           onSelectPlayer={setSelectedPlayerId}
         />

@@ -1,0 +1,250 @@
+import type { PlayerSessionStatus, SessionStatus } from "./types";
+
+export class AuthRequiredError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "AuthRequiredError";
+  }
+}
+
+async function postJson<T>(url: string, body?: unknown, method: "POST" | "DELETE" = "POST"): Promise<T> {
+  const res = await fetch(url, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    credentials: "same-origin",
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+  const data = (await res.json().catch(() => ({}))) as {
+    error?: string;
+    code?: string;
+  } & T;
+
+  if (!res.ok) {
+    if (res.status === 401 && data.code === "AUTH_REQUIRED") {
+      throw new AuthRequiredError(
+        data.error || "Sesi pencatat belum aktif. Masukkan PIN sesi."
+      );
+    }
+    throw new Error(data.error || "Permintaan gagal. Coba lagi.");
+  }
+
+  return data;
+}
+
+export async function apiCreateSession(params: {
+  title: string;
+  pin: string;
+  playerNames: string[];
+  mode?: "americano" | "mexicano";
+  targetPoints?: number;
+  courtsCount?: number;
+}): Promise<{ id: string; code: string }> {
+  return postJson<{ id: string; code: string }>("/api/sessions", params);
+}
+
+export async function apiCheckSessionAuth(sessionId: string): Promise<boolean> {
+  const res = await fetch(`/api/sessions/${sessionId}/auth`, {
+    method: "GET",
+    credentials: "same-origin",
+    cache: "no-store",
+  });
+  if (!res.ok) return false;
+  const data = (await res.json().catch(() => ({}))) as { unlocked?: boolean };
+  return Boolean(data.unlocked);
+}
+
+export async function apiUnlockSession(
+  sessionId: string,
+  pin: string
+): Promise<void> {
+  await postJson(`/api/sessions/${sessionId}/auth`, { pin });
+}
+
+export async function apiLockSession(sessionId: string): Promise<void> {
+  await postJson(`/api/sessions/${sessionId}/auth`, undefined, "DELETE");
+}
+
+export async function apiCreateMatch(params: {
+  sessionId: string;
+  roundNumber: number;
+  courtNumber?: number;
+  teamA: [string, string];
+  teamB: [string, string];
+}): Promise<string> {
+  const res = await postJson<{ matchId: string }>(
+    `/api/sessions/${params.sessionId}/mutate`,
+    {
+      action: "create_match",
+      roundNumber: params.roundNumber,
+      courtNumber: params.courtNumber ?? 1,
+      teamA: params.teamA,
+      teamB: params.teamB,
+    }
+  );
+  return res.matchId;
+}
+
+export async function apiUpdateMatchScore(params: {
+  sessionId: string;
+  matchId: string;
+  scoreA: number;
+  scoreB: number;
+  status?: "playing" | "completed";
+}): Promise<void> {
+  await postJson(`/api/sessions/${params.sessionId}/mutate`, {
+    action: "update_match_score",
+    matchId: params.matchId,
+    scoreA: params.scoreA,
+    scoreB: params.scoreB,
+    status: params.status,
+  });
+}
+
+export async function apiUpdateMatchLineup(params: {
+  sessionId: string;
+  matchId: string;
+  teamA: [string, string];
+  teamB: [string, string];
+}): Promise<void> {
+  await postJson(`/api/sessions/${params.sessionId}/mutate`, {
+    action: "update_match_lineup",
+    matchId: params.matchId,
+    teamA: params.teamA,
+    teamB: params.teamB,
+  });
+}
+
+export async function apiDeleteMatch(
+  sessionId: string,
+  matchId: string
+): Promise<void> {
+  await postJson(`/api/sessions/${sessionId}/mutate`, {
+    action: "delete_match",
+    matchId,
+  });
+}
+
+export async function apiAddSessionPlayer(params: {
+  sessionId: string;
+  name: string;
+  joinedAtRound: number;
+}): Promise<string> {
+  const res = await postJson<{ playerId: string }>(
+    `/api/sessions/${params.sessionId}/mutate`,
+    {
+      action: "add_session_player",
+      name: params.name,
+      joinedAtRound: params.joinedAtRound,
+    }
+  );
+  return res.playerId;
+}
+
+export async function apiSetSessionPlayerStatus(params: {
+  sessionId: string;
+  playerId: string;
+  status: PlayerSessionStatus;
+}): Promise<void> {
+  await postJson(`/api/sessions/${params.sessionId}/mutate`, {
+    action: "set_session_player_status",
+    playerId: params.playerId,
+    status: params.status,
+  });
+}
+
+export async function apiSetSessionStatus(
+  sessionId: string,
+  status: SessionStatus
+): Promise<void> {
+  await postJson(`/api/sessions/${sessionId}/mutate`, {
+    action: "set_session_status",
+    status,
+  });
+}
+
+export async function apiCheckAdminAuth(): Promise<boolean> {
+  const res = await fetch("/api/admin/auth", {
+    method: "GET",
+    credentials: "same-origin",
+    cache: "no-store",
+  });
+  if (!res.ok) return false;
+  const data = (await res.json().catch(() => ({}))) as { unlocked?: boolean };
+  return Boolean(data.unlocked);
+}
+
+export async function apiUnlockAdmin(adminPin: string): Promise<void> {
+  await postJson("/api/admin/auth", { adminPin });
+}
+
+export async function apiLockAdmin(): Promise<void> {
+  await postJson("/api/admin/auth", undefined, "DELETE");
+}
+
+export async function apiDeleteSession(
+  sessionId: string,
+  adminPin?: string
+): Promise<void> {
+  await postJson("/api/admin/mutate", {
+    action: "delete_session",
+    sessionId,
+    adminPin,
+  });
+}
+
+export async function apiAdminReopenSession(
+  sessionId: string,
+  adminPin?: string
+): Promise<void> {
+  await postJson("/api/admin/mutate", {
+    action: "admin_reopen_session",
+    sessionId,
+    adminPin,
+  });
+}
+
+export async function apiAdminResetSessionPin(
+  sessionId: string,
+  newPin: string,
+  adminPin?: string
+): Promise<void> {
+  await postJson("/api/admin/mutate", {
+    action: "admin_reset_session_pin",
+    sessionId,
+    newPin,
+    adminPin,
+  });
+}
+
+export async function apiUpdateAdminPin(
+  newPin: string,
+  currentPin?: string
+): Promise<void> {
+  await postJson("/api/admin/mutate", {
+    action: "update_admin_pin",
+    currentPin,
+    newPin,
+  });
+}
+
+export async function apiRenameOrMergePlayer(
+  playerId: string,
+  newName: string
+): Promise<{ action: "renamed" | "merged"; player_id: string; name: string }> {
+  const res = await postJson<{
+    result: { action: "renamed" | "merged"; player_id: string; name: string };
+  }>("/api/admin/mutate", {
+    action: "rename_or_merge_player",
+    playerId,
+    newName,
+  });
+  return res.result;
+}
+
+export async function apiDeleteUnusedPlayer(playerId: string): Promise<void> {
+  await postJson("/api/admin/mutate", {
+    action: "delete_unused_player",
+    playerId,
+  });
+}

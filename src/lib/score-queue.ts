@@ -1,0 +1,75 @@
+export interface ScoreUpdateItem {
+  matchId: string;
+  scoreA: number;
+  scoreB: number;
+}
+
+interface PendingWaiter {
+  resolve: () => void;
+  reject: (err: unknown) => void;
+}
+
+interface MatchQueueState {
+  inFlight: boolean;
+  queued: ScoreUpdateItem | null;
+  waiters: PendingWaiter[];
+}
+
+/**
+ * Serializes score updates per match and coalesces rapid intermediate taps
+ * into the latest target score so out-of-order RPCs cannot corrupt live state.
+ */
+export function createScoreUpdateQueue(
+  executor: (item: ScoreUpdateItem) => Promise<void>
+) {
+  const states = new Map<string, MatchQueueState>();
+
+  const flush = async (matchId: string, firstItem: ScoreUpdateItem, firstWaiters: PendingWaiter[]) => {
+    let currentItem: ScoreUpdateItem | null = firstItem;
+    let currentWaiters: PendingWaiter[] = firstWaiters;
+
+    while (currentItem) {
+      try {
+        await executor(currentItem);
+        for (const w of currentWaiters) w.resolve();
+      } catch (err) {
+        for (const w of currentWaiters) w.reject(err);
+      }
+
+      const state = states.get(matchId);
+      if (state?.queued) {
+        currentItem = state.queued;
+        currentWaiters = state.waiters;
+        state.queued = null;
+        state.waiters = [];
+      } else {
+        states.delete(matchId);
+        currentItem = null;
+      }
+    }
+  };
+
+  const enqueue = (item: ScoreUpdateItem): Promise<void> => {
+    return new Promise<void>((resolve, reject) => {
+      const existing = states.get(item.matchId);
+      if (existing && existing.inFlight) {
+        existing.queued = item;
+        existing.waiters.push({ resolve, reject });
+        return;
+      }
+
+      const state: MatchQueueState = {
+        inFlight: true,
+        queued: null,
+        waiters: [],
+      };
+      states.set(item.matchId, state);
+      void flush(item.matchId, item, [{ resolve, reject }]);
+    });
+  };
+
+  const hasPending = (matchId: string): boolean => states.has(matchId);
+  const hasAnyPending = (): boolean => states.size > 0;
+
+  return { enqueue, hasPending, hasAnyPending };
+}

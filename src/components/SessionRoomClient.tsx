@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import NumberFlow from "@number-flow/react";
@@ -54,21 +61,29 @@ import { formatWhatsAppRecap } from "@/lib/whatsapp";
 import {
   fetchSessionBundleByCode,
   getSupabaseClient,
-  rpcAddSessionPlayer,
-  rpcCreateMatch,
-  rpcDeleteMatch,
-  rpcSetSessionPlayerStatus,
-  rpcSetSessionStatus,
-  rpcUpdateMatchLineup,
-  rpcUpdateMatchScore,
-  rpcVerifySessionPin,
 } from "@/lib/supabase";
 import {
-  clearSessionPin,
-  getSavedSessionPin,
-  saveSessionPin,
+  AuthRequiredError,
+  apiAddSessionPlayer,
+  apiCheckSessionAuth,
+  apiCreateMatch,
+  apiDeleteMatch,
+  apiLockSession,
+  apiSetSessionPlayerStatus,
+  apiSetSessionStatus,
+  apiUnlockSession,
+  apiUpdateMatchLineup,
+  apiUpdateMatchScore,
+} from "@/lib/api-client";
+import { createScoreUpdateQueue } from "@/lib/score-queue";
+import {
+  clearJustCreatedPin,
+  getJustCreatedPin,
+  purgeLegacyLocalStoragePins,
+  saveJustCreatedPin,
 } from "@/lib/pin-storage";
 import { AdminReopenModal } from "./AdminReopenModal";
+import { AdminResetPinModal } from "./AdminResetPinModal";
 import { DeleteSessionModal } from "./DeleteSessionModal";
 import { FullScreenScoreboard } from "./FullScreenScoreboard";
 import { ModalDialog } from "./ModalDialog";
@@ -95,6 +110,8 @@ interface SessionRoomClientProps {
   initialSessionPlayers: SessionPlayer[];
   initialMatches: Match[];
 }
+
+const subscribeNoop = () => () => {};
 
 type TabKey = "court" | "standings" | "players" | "history";
 
@@ -132,7 +149,9 @@ export function SessionRoomClient({
       window.scrollTo({ top: 0 });
     }
   }, []);
-  const [pin, setPin] = useState<string | null>(null);
+  const [isUnlocked, setIsUnlocked] = useState(false);
+  const [dismissedPinBanner, setDismissedPinBanner] = useState(false);
+  const [resetBannerPin, setResetBannerPin] = useState<string | null>(null);
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [pinInput, setPinInput] = useState("");
   const [pinError, setPinError] = useState<string | null>(null);
@@ -150,6 +169,7 @@ export function SessionRoomClient({
   const [shareQrOpen, setShareQrOpen] = useState(false);
   const [endSessionModalOpen, setEndSessionModalOpen] = useState(false);
   const [adminReopenModalOpen, setAdminReopenModalOpen] = useState(false);
+  const [adminResetPinOpen, setAdminResetPinOpen] = useState(false);
   const [deleteSessionModalOpen, setDeleteSessionModalOpen] = useState(false);
 
   const [sortBy, setSortBy] = useState<"avg" | "total">("avg");
@@ -179,9 +199,32 @@ export function SessionRoomClient({
     []
   );
 
+  const refreshSeqRef = useRef(0);
+  const scoreQueueRef = useRef(
+    createScoreUpdateQueue(async ({ matchId, scoreA, scoreB }) => {
+      await apiUpdateMatchScore({
+        sessionId: initialSession.id,
+        matchId,
+        scoreA,
+        scoreB,
+      });
+    })
+  );
+
+  const justCreatedPinFromStorage = useSyncExternalStore(
+    subscribeNoop,
+    () => getJustCreatedPin(session.id),
+    () => null
+  );
+  const visibleHostPin = dismissedPinBanner
+    ? null
+    : resetBannerPin ?? justCreatedPinFromStorage;
+
   const refreshSession = useCallback(async () => {
+    const seq = ++refreshSeqRef.current;
     try {
       const bundle = await fetchSessionBundleByCode(session.code);
+      if (seq !== refreshSeqRef.current) return;
       if (bundle.session) {
         setSession(bundle.session);
         setAllPlayers(bundle.allPlayers);
@@ -194,14 +237,16 @@ export function SessionRoomClient({
   }, [session.code]);
 
   useEffect(() => {
-    const saved = getSavedSessionPin(session.id);
-    if (!saved) return;
-    rpcVerifySessionPin(session.id, saved)
-      .then((ok) => {
-        if (ok) setPin(saved);
-        else clearSessionPin(session.id);
+    purgeLegacyLocalStoragePins();
+    let active = true;
+    apiCheckSessionAuth(session.id)
+      .then((unlocked) => {
+        if (active) setIsUnlocked(unlocked);
       })
       .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [session.id]);
 
   useEffect(() => {
@@ -217,7 +262,9 @@ export function SessionRoomClient({
           filter: `session_id=eq.${session.id}`,
         },
         () => {
-          refreshSession();
+          if (!scoreQueueRef.current.hasAnyPending()) {
+            refreshSession();
+          }
         }
       )
       .on(
@@ -244,9 +291,23 @@ export function SessionRoomClient({
           refreshSession();
         }
       )
-      .subscribe();
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          refreshSession();
+        }
+      });
+
+    const handleReconnect = () => {
+      if (document.visibilityState === "visible" && navigator.onLine) {
+        refreshSession();
+      }
+    };
+    window.addEventListener("online", handleReconnect);
+    document.addEventListener("visibilitychange", handleReconnect);
 
     return () => {
+      window.removeEventListener("online", handleReconnect);
+      document.removeEventListener("visibilitychange", handleReconnect);
       supabase.removeChannel(channel);
     };
   }, [session.id, refreshSession]);
@@ -356,20 +417,31 @@ export function SessionRoomClient({
       ? "standings"
       : activeTab;
 
-  const canEdit = Boolean(pin) && !lockState.isLocked;
+  const canEdit = isUnlocked && !lockState.isLocked;
 
-  const requirePin = (): string | null => {
+  const requirePin = (): boolean => {
     if (lockState.isLocked) {
       showToast(
         "Sesi sudah terkunci (lewat H+1). Buka paksa lewat menu Admin.",
         "error"
       );
-      return null;
+      return false;
     }
-    if (pin) return pin;
+    if (isUnlocked) return true;
     setPinError(null);
     setPinModalOpen(true);
-    return null;
+    return false;
+  };
+
+  const handleMutationError = (err: unknown, fallback: string) => {
+    if (err instanceof AuthRequiredError) {
+      setIsUnlocked(false);
+      setPinError(err.message);
+      setPinModalOpen(true);
+      showToast(err.message, "error");
+      return;
+    }
+    showToast(err instanceof Error ? err.message : fallback, "error");
   };
 
   const handleUnlockSubmit = async (e: React.FormEvent) => {
@@ -377,14 +449,8 @@ export function SessionRoomClient({
     setPinError(null);
     setVerifyingPin(true);
     try {
-      const ok = await rpcVerifySessionPin(session.id, pinInput.trim());
-      if (!ok) {
-        setPinError("PIN salah. Minta PIN 4 digit dari host sesi.");
-        return;
-      }
-      const clean = pinInput.trim();
-      setPin(clean);
-      saveSessionPin(session.id, clean);
+      await apiUnlockSession(session.id, pinInput.trim());
+      setIsUnlocked(true);
       setPinInput("");
       setPinModalOpen(false);
       showToast("Mode Pencatat aktif");
@@ -411,8 +477,7 @@ export function SessionRoomClient({
   };
 
   const handleStartNextRound = async () => {
-    const currentPin = requirePin();
-    if (!currentPin) return;
+    if (!requirePin()) return;
 
     const proposed = generateNextAmericanoMatch(sessionPlayers, matches);
     if (!proposed) {
@@ -425,9 +490,8 @@ export function SessionRoomClient({
 
     setBusyAction("next-round");
     try {
-      await rpcCreateMatch({
+      await apiCreateMatch({
         sessionId: session.id,
-        pin: currentPin,
         roundNumber: nextRoundNumber,
         courtNumber: 1,
         teamA: proposed.teamA,
@@ -437,18 +501,14 @@ export function SessionRoomClient({
       await refreshSession();
       showToast(`Ronde ${nextRoundNumber} siap`);
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Gagal membuat ronde",
-        "error"
-      );
+      handleMutationError(err, "Gagal membuat ronde");
     } finally {
       setBusyAction(null);
     }
   };
 
   const handleReshuffleActiveMatch = async () => {
-    const currentPin = requirePin();
-    if (!currentPin || !activeMatch) return;
+    if (!requirePin() || !activeMatch) return;
 
     const pastMatches = matches.filter((m) => m.id !== activeMatch.id);
     const currentSig = lineupSignature(
@@ -467,9 +527,9 @@ export function SessionRoomClient({
 
     setBusyAction("reshuffle");
     try {
-      await rpcUpdateMatchLineup({
+      await apiUpdateMatchLineup({
+        sessionId: session.id,
         matchId: activeMatch.id,
-        pin: currentPin,
         teamA: proposed.teamA,
         teamB: proposed.teamB,
       });
@@ -477,40 +537,35 @@ export function SessionRoomClient({
       await refreshSession();
       showToast("Komposisi diacak ulang");
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Gagal acak ulang",
-        "error"
-      );
+      handleMutationError(err, "Gagal acak ulang");
     } finally {
       setBusyAction(null);
     }
   };
 
   const handleLiveScoreChange = async (nextA: number, nextB: number) => {
-    const currentPin = requirePin();
-    if (!currentPin || !activeMatch) return;
+    if (!requirePin() || !activeMatch) return;
     if (nextA < 0 || nextB < 0 || nextA + nextB > session.target_points) {
       return;
     }
 
+    const matchId = activeMatch.id;
+    const prevSnapshot = matches;
     setMatches((prev) =>
       prev.map((m) =>
-        m.id === activeMatch.id ? { ...m, score_a: nextA, score_b: nextB } : m
+        m.id === matchId ? { ...m, score_a: nextA, score_b: nextB } : m
       )
     );
 
     try {
-      await rpcUpdateMatchScore({
-        matchId: activeMatch.id,
-        pin: currentPin,
+      await scoreQueueRef.current.enqueue({
+        matchId,
         scoreA: nextA,
         scoreB: nextB,
       });
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Gagal update skor",
-        "error"
-      );
+      setMatches(prevSnapshot);
+      handleMutationError(err, "Gagal update skor");
       await refreshSession();
     }
   };
@@ -519,17 +574,16 @@ export function SessionRoomClient({
     scoreA?: number,
     scoreB?: number
   ): Promise<boolean> => {
-    const currentPin = requirePin();
-    if (!currentPin || !activeMatch) return false;
+    if (!requirePin() || !activeMatch) return false;
 
     const finalA = scoreA ?? activeMatch.score_a;
     const finalB = scoreB ?? activeMatch.score_b;
 
     setBusyAction("complete-match");
     try {
-      await rpcUpdateMatchScore({
+      await apiUpdateMatchScore({
+        sessionId: session.id,
         matchId: activeMatch.id,
-        pin: currentPin,
         scoreA: finalA,
         scoreB: finalB,
         status: "completed",
@@ -539,10 +593,7 @@ export function SessionRoomClient({
       showToast(`Ronde ${activeMatch.round_number} selesai (${finalA}–${finalB})`);
       return true;
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Gagal menyimpan skor",
-        "error"
-      );
+      handleMutationError(err, "Gagal menyimpan skor");
       return false;
     } finally {
       setBusyAction(null);
@@ -550,8 +601,7 @@ export function SessionRoomClient({
   };
 
   const handleAddPlayer = async (nameToAdd: string) => {
-    const currentPin = requirePin();
-    if (!currentPin) return;
+    if (!requirePin()) return;
     const clean = formatPlayerName(nameToAdd);
     if (!clean) return;
 
@@ -560,9 +610,8 @@ export function SessionRoomClient({
 
     setBusyAction("add-player");
     try {
-      await rpcAddSessionPlayer({
+      await apiAddSessionPlayer({
         sessionId: session.id,
-        pin: currentPin,
         name: clean,
         joinedAtRound: currentRound,
       });
@@ -570,10 +619,7 @@ export function SessionRoomClient({
       await refreshSession();
       showToast(`${clean} masuk antrian`);
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Gagal menambah pemain",
-        "error"
-      );
+      handleMutationError(err, "Gagal menambah pemain");
     } finally {
       setBusyAction(null);
     }
@@ -583,17 +629,16 @@ export function SessionRoomClient({
     playerId: string,
     status: PlayerSessionStatus
   ) => {
-    const currentPin = requirePin();
-    if (!currentPin) return;
+    if (!requirePin()) return;
 
+    const prevSnapshot = sessionPlayers;
     setSessionPlayers((prev) =>
       prev.map((sp) => (sp.player_id === playerId ? { ...sp, status } : sp))
     );
 
     try {
-      await rpcSetSessionPlayerStatus({
+      await apiSetSessionPlayerStatus({
         sessionId: session.id,
-        pin: currentPin,
         playerId,
         status,
       });
@@ -605,41 +650,34 @@ export function SessionRoomClient({
             : "Pulang";
       showToast(`${getPlayerName(playerId)} • ${label}`);
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Gagal ubah status",
-        "error"
-      );
+      setSessionPlayers(prevSnapshot);
+      handleMutationError(err, "Gagal ubah status");
       await refreshSession();
     }
   };
 
   const handleDeleteMatch = async (matchId: string) => {
-    const currentPin = requirePin();
-    if (!currentPin) return;
+    if (!requirePin()) return;
 
     setBusyAction(`del-${matchId}`);
     try {
-      await rpcDeleteMatch(matchId, currentPin);
+      await apiDeleteMatch(session.id, matchId);
       await refreshSession();
       showToast("Match dihapus");
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Gagal menghapus match",
-        "error"
-      );
+      handleMutationError(err, "Gagal menghapus match");
     } finally {
       setBusyAction(null);
     }
   };
 
   const handleToggleSessionStatus = async () => {
-    const currentPin = requirePin();
-    if (!currentPin) return;
+    if (!requirePin()) return;
 
     const nextStatus = session.status === "active" ? "completed" : "active";
     setBusyAction("session-status");
     try {
-      await rpcSetSessionStatus(session.id, currentPin, nextStatus);
+      await apiSetSessionStatus(session.id, nextStatus);
       setEndSessionModalOpen(false);
       setSettingsModalOpen(false);
       await refreshSession();
@@ -652,10 +690,7 @@ export function SessionRoomClient({
         nextStatus === "completed" ? "Sesi selesai • MVP tercatat!" : "Sesi dibuka kembali"
       );
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Gagal ubah status sesi",
-        "error"
-      );
+      handleMutationError(err, "Gagal ubah status sesi");
     } finally {
       setBusyAction(null);
     }
@@ -814,6 +849,47 @@ export function SessionRoomClient({
 
       {/* Main Content */}
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 pt-5 landscape-compact:pt-3">
+        {visibleHostPin && !isCompleted && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#D4FF00]/30 bg-[#D4FF00]/[0.08] px-4 py-3">
+            <div className="flex items-center gap-2.5 text-xs">
+              <KeyRound className="h-4 w-4 shrink-0 text-[#D4FF00]" />
+              <span className="text-[#CBD5E1]">
+                PIN Pencatat Sesi:{" "}
+                <strong className="font-mono text-sm tracking-[0.2em] text-[#D4FF00]">
+                  {visibleHostPin}
+                </strong>
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(visibleHostPin);
+                    showToast("PIN Pencatat disalin");
+                  } catch {
+                    showToast("Gagal menyalin PIN", "error");
+                  }
+                }}
+                className="rounded-lg bg-[#D4FF00] px-2.5 py-1 text-[11px] font-black text-[#070B14] transition active:scale-95"
+              >
+                Salin
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  clearJustCreatedPin(session.id);
+                  setResetBannerPin(null);
+                  setDismissedPinBanner(true);
+                }}
+                className="rounded-lg border border-white/15 px-2.5 py-1 text-[11px] font-bold text-[#94A3B8] hover:text-white"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* ================= TAB 1: COURT ================= */}
         {effectiveTab === "court" && (
           <div className="space-y-4 landscape-compact:space-y-2.5">
@@ -1881,12 +1957,11 @@ export function SessionRoomClient({
           ]}
           initialScoreA={editingHistoryMatch.score_a}
           onSubmit={async (a, b) => {
-            const currentPin = requirePin();
-            if (!currentPin) return false;
+            if (!requirePin()) return false;
             try {
-              await rpcUpdateMatchScore({
+              await apiUpdateMatchScore({
+                sessionId: session.id,
                 matchId: editingHistoryMatch.id,
-                pin: currentPin,
                 scoreA: a,
                 scoreB: b,
                 status: "completed",
@@ -1895,9 +1970,7 @@ export function SessionRoomClient({
               showToast(`Skor R${editingHistoryMatch.round_number} diperbarui`);
               return true;
             } catch (err) {
-              const msg =
-                err instanceof Error ? err.message : "Gagal memperbarui skor";
-              showToast(msg, "error");
+              handleMutationError(err, "Gagal memperbarui skor");
               throw err;
             }
           }}
@@ -1915,12 +1988,11 @@ export function SessionRoomClient({
           initialTeamA={[activeMatch.team_a_p1, activeMatch.team_a_p2]}
           initialTeamB={[activeMatch.team_b_p1, activeMatch.team_b_p2]}
           onSave={async (teamA, teamB) => {
-            const currentPin = requirePin();
-            if (!currentPin) return false;
+            if (!requirePin()) return false;
             try {
-              await rpcUpdateMatchLineup({
+              await apiUpdateMatchLineup({
+                sessionId: session.id,
                 matchId: activeMatch.id,
-                pin: currentPin,
                 teamA,
                 teamB,
               });
@@ -1928,9 +2000,7 @@ export function SessionRoomClient({
               showToast("Pemain diperbarui");
               return true;
             } catch (err) {
-              const msg =
-                err instanceof Error ? err.message : "Gagal memperbarui pemain";
-              showToast(msg, "error");
+              handleMutationError(err, "Gagal memperbarui pemain");
               throw err;
             }
           }}
@@ -1989,9 +2059,11 @@ export function SessionRoomClient({
           {canEdit && !lockState.isLocked && (
             <button
               type="button"
-              onClick={() => {
-                clearSessionPin(session.id);
-                setPin(null);
+              onClick={async () => {
+                await apiLockSession(session.id).catch(() => {});
+                clearJustCreatedPin(session.id);
+                setResetBannerPin(null);
+                setIsUnlocked(false);
                 setSettingsModalOpen(false);
                 showToast("Kembali ke Mode Nonton");
               }}
@@ -2045,6 +2117,17 @@ export function SessionRoomClient({
                 Buka Paksa Sesi (Master PIN)
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => {
+                setSettingsModalOpen(false);
+                setAdminResetPinOpen(true);
+              }}
+              className="flex w-full items-center gap-2.5 rounded-xl border border-white/10 bg-[#070B14] px-4 py-3 text-left text-xs font-bold text-[#CBD5E1] transition hover:border-[#D4FF00]/40 hover:text-white"
+            >
+              <KeyRound className="h-4 w-4 text-[#D4FF00]" />
+              Reset PIN Sesi (Master PIN)
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -2179,6 +2262,21 @@ export function SessionRoomClient({
         sessions={[session]}
         scopeLabel={`Sesi: ${session.title}`}
         onSelectPlayer={setStatsPlayerId}
+      />
+
+      {/* Admin Reset Session PIN Modal */}
+      <AdminResetPinModal
+        open={adminResetPinOpen}
+        onClose={() => setAdminResetPinOpen(false)}
+        sessionId={session.id}
+        sessionTitle={session.title}
+        onReset={async (newPin) => {
+          await apiUnlockSession(session.id, newPin).catch(() => {});
+          saveJustCreatedPin(session.id, newPin);
+          setResetBannerPin(newPin);
+          setDismissedPinBanner(false);
+          setIsUnlocked(true);
+        }}
       />
 
       {/* Admin Force-Reopen Modal (Master PIN escape hatch for locked sessions) */}

@@ -1,0 +1,113 @@
+import { NextResponse } from "next/server";
+import {
+  rpcAdminReopenSession,
+  rpcAdminResetSessionPin,
+  rpcDeleteSession,
+  rpcDeleteUnusedPlayer,
+  rpcRenameOrMergePlayer,
+  rpcUpdateAdminPin,
+} from "@/lib/supabase";
+import { getClientIp, pinRateLimiter } from "@/lib/rate-limit";
+import {
+  getAdminPinFromCookie,
+  grantAdminCookie,
+  revokeAdminCookie,
+} from "@/lib/server-auth";
+
+type AdminMutationBody =
+  | { action: "delete_session"; sessionId: string; adminPin?: string }
+  | { action: "admin_reopen_session"; sessionId: string; adminPin?: string }
+  | {
+      action: "admin_reset_session_pin";
+      sessionId: string;
+      newPin: string;
+      adminPin?: string;
+    }
+  | { action: "update_admin_pin"; currentPin?: string; newPin: string }
+  | {
+      action: "rename_or_merge_player";
+      playerId: string;
+      newName: string;
+      adminPin?: string;
+    }
+  | { action: "delete_unused_player"; playerId: string; adminPin?: string };
+
+export async function POST(request: Request) {
+  const ip = getClientIp(request);
+  const limitKey = `admin:${ip}`;
+
+  const gate = pinRateLimiter.check(limitKey);
+  if (!gate.allowed) {
+    const mins = Math.max(1, Math.ceil(gate.retryAfterMs / 60_000));
+    return NextResponse.json(
+      {
+        error: `Terlalu banyak percobaan Master PIN gagal. Coba lagi dalam ${mins} menit.`,
+      },
+      { status: 429 }
+    );
+  }
+
+  try {
+    const body = (await request.json()) as AdminMutationBody;
+    const cookiePin = await getAdminPinFromCookie();
+    const suppliedPin =
+      body.action === "update_admin_pin"
+        ? body.currentPin?.trim() || cookiePin
+        : body.adminPin?.trim() || cookiePin;
+
+    if (!suppliedPin) {
+      return NextResponse.json(
+        { error: "Master PIN Admin diperlukan.", code: "ADMIN_AUTH_REQUIRED" },
+        { status: 401 }
+      );
+    }
+
+    switch (body.action) {
+      case "delete_session":
+        await rpcDeleteSession(body.sessionId, suppliedPin);
+        break;
+      case "admin_reopen_session":
+        await rpcAdminReopenSession(body.sessionId, suppliedPin);
+        break;
+      case "admin_reset_session_pin":
+        await rpcAdminResetSessionPin(body.sessionId, suppliedPin, body.newPin);
+        break;
+      case "update_admin_pin":
+        await rpcUpdateAdminPin(suppliedPin, body.newPin);
+        if (cookiePin) {
+          await grantAdminCookie(body.newPin.trim());
+        }
+        break;
+      case "rename_or_merge_player": {
+        const result = await rpcRenameOrMergePlayer({
+          playerId: body.playerId,
+          newName: body.newName,
+          adminPin: suppliedPin,
+        });
+        pinRateLimiter.reset(limitKey);
+        return NextResponse.json({ ok: true, result });
+      }
+      case "delete_unused_player":
+        await rpcDeleteUnusedPlayer(body.playerId, suppliedPin);
+        break;
+      default:
+        return NextResponse.json(
+          { error: "Aksi admin tidak dikenal." },
+          { status: 400 }
+        );
+    }
+
+    pinRateLimiter.reset(limitKey);
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Gagal memproses aksi admin.";
+    if (message.includes("Master PIN Admin salah")) {
+      pinRateLimiter.recordFailure(limitKey);
+      await revokeAdminCookie();
+      return NextResponse.json({ error: message }, { status: 401 });
+    }
+    const status = message.includes("Terlalu banyak") ? 429 : 400;
+    return NextResponse.json({ error: message }, { status });
+  }
+}

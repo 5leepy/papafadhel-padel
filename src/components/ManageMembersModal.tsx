@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   Check,
@@ -15,18 +15,19 @@ import {
 } from "lucide-react";
 import { formatPlayerName } from "@/lib/format";
 import {
-  rpcDeleteUnusedPlayer,
-  rpcRenameOrMergePlayer,
-  rpcVerifyAdminPin,
-} from "@/lib/supabase";
+  apiCheckAdminAuth,
+  apiDeleteUnusedPlayer,
+  apiRenameOrMergePlayer,
+  apiUnlockAdmin,
+} from "@/lib/api-client";
 import { ResponsiveSheet } from "./ui/responsive-sheet";
-import type { Match, Player } from "@/lib/types";
+import type { Player } from "@/lib/types";
 
 interface ManageMembersModalProps {
   open: boolean;
   onClose: () => void;
   players: Player[];
-  matches: Match[];
+  playerMatchCounts: Record<string, number>;
   onUpdated: () => void;
 }
 
@@ -34,12 +35,12 @@ export function ManageMembersModal({
   open,
   onClose,
   players,
-  matches,
+  playerMatchCounts,
   onUpdated,
 }: ManageMembersModalProps) {
   const [adminPin, setAdminPin] = useState("");
   const [showPin, setShowPin] = useState(false);
-  const [unlockedPin, setUnlockedPin] = useState<string | null>(null);
+  const [isUnlocked, setIsUnlocked] = useState(false);
   const [verifying, setVerifying] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -48,16 +49,23 @@ export function ManageMembersModal({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Count matches played per player so we know who can be safely deleted (0 GP)
-  const matchCounts = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const m of matches) {
-      for (const pid of [m.team_a_p1, m.team_a_p2, m.team_b_p1, m.team_b_p2]) {
-        map.set(pid, (map.get(pid) ?? 0) + 1);
-      }
-    }
-    return map;
-  }, [matches]);
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    apiCheckAdminAuth()
+      .then((ok) => {
+        if (active && ok) setIsUnlocked(true);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [open]);
+
+  const matchCounts = useMemo(
+    () => new Map<string, number>(Object.entries(playerMatchCounts)),
+    [playerMatchCounts]
+  );
 
   const filteredPlayers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -68,7 +76,6 @@ export function ManageMembersModal({
   const handleClose = () => {
     setAdminPin("");
     setShowPin(false);
-    setUnlockedPin(null);
     setSearchQuery("");
     setEditingId(null);
     setEditValue("");
@@ -81,15 +88,11 @@ export function ManageMembersModal({
     setErrorMsg(null);
     setVerifying(true);
     try {
-      const ok = await rpcVerifyAdminPin(adminPin.trim());
-      if (!ok) {
-        setErrorMsg("Master PIN Admin salah.");
-        return;
-      }
+      await apiUnlockAdmin(adminPin.trim());
       if (document.activeElement instanceof HTMLElement) {
         document.activeElement.blur();
       }
-      setUnlockedPin(adminPin.trim());
+      setIsUnlocked(true);
       setAdminPin("");
     } catch (err) {
       setErrorMsg(
@@ -111,7 +114,7 @@ export function ManageMembersModal({
   };
 
   const handleSaveRename = async (playerId: string) => {
-    if (!unlockedPin) return;
+    if (!isUnlocked) return;
     const formatted = formatPlayerName(editValue);
     if (!formatted) {
       setErrorMsg("Nama tidak boleh kosong.");
@@ -121,11 +124,7 @@ export function ManageMembersModal({
     setErrorMsg(null);
     setBusyId(playerId);
     try {
-      const res = await rpcRenameOrMergePlayer({
-        playerId,
-        newName: formatted,
-        adminPin: unlockedPin,
-      });
+      const res = await apiRenameOrMergePlayer(playerId, formatted);
       setEditingId(null);
       setEditValue("");
       toast.success(
@@ -142,11 +141,11 @@ export function ManageMembersModal({
   };
 
   const handleDeleteUnused = async (player: Player) => {
-    if (!unlockedPin) return;
+    if (!isUnlocked) return;
     setErrorMsg(null);
     setBusyId(player.id);
     try {
-      await rpcDeleteUnusedPlayer(player.id, unlockedPin);
+      await apiDeleteUnusedPlayer(player.id);
       toast.success(`"${player.name}" dihapus`);
       onUpdated();
     } catch (err) {
@@ -164,12 +163,12 @@ export function ManageMembersModal({
       onClose={handleClose}
       title="Kelola Member (Admin)"
       subtitle={
-        unlockedPin
+        isUnlocked
           ? "Edit nama atau ketik nama member lain untuk gabung riwayat duplikat"
           : "Khusus admin utama — masukkan Master PIN"
       }
     >
-      {!unlockedPin ? (
+      {!isUnlocked ? (
         <form onSubmit={handleUnlock} className="space-y-4">
           <div>
             <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-[#CBD5E1]">
@@ -179,7 +178,6 @@ export function ManageMembersModal({
             <div className="relative">
               <input
                 type={showPin ? "text" : "password"}
-                inputMode="numeric"
                 autoFocus
                 required
                 value={adminPin}

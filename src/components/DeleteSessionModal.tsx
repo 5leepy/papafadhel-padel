@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Eye, EyeOff, KeyRound, ShieldAlert, Trash2 } from "lucide-react";
-import { rpcDeleteSession, rpcUpdateAdminPin } from "@/lib/supabase";
-import { clearSessionPin } from "@/lib/pin-storage";
+import { apiDeleteSession, apiUpdateAdminPin } from "@/lib/api-client";
+import { clearJustCreatedPin } from "@/lib/pin-storage";
 import { ModalDialog } from "./ModalDialog";
 
 interface DeleteSessionModalProps {
@@ -48,8 +48,8 @@ export function DeleteSessionModal({
     setErrorMsg(null);
     setDeleting(true);
     try {
-      await rpcDeleteSession(sessionId, adminPin.trim());
-      clearSessionPin(sessionId);
+      await apiDeleteSession(sessionId, adminPin.trim());
+      clearJustCreatedPin(sessionId);
       toast.success("Sesi dihapus permanen");
       resetAndClose();
       onDeleted();
@@ -67,7 +67,7 @@ export function DeleteSessionModal({
     setErrorMsg(null);
     setUpdatingPin(true);
     try {
-      await rpcUpdateAdminPin(currentPin.trim(), newPin.trim());
+      await apiUpdateAdminPin(newPin.trim(), currentPin.trim());
       setCurrentPin("");
       setNewPin("");
       setShowChangePin(false);
@@ -110,7 +110,6 @@ export function DeleteSessionModal({
               <div className="relative">
                 <input
                   type={showPin ? "text" : "password"}
-                  inputMode="numeric"
                   required
                   value={adminPin}
                   onChange={(e) => setAdminPin(e.target.value)}

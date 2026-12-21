@@ -87,3 +87,11 @@ export interface AllTimeStanding {
   winRate: number;
   mvpCount: number;
 }
+
+export interface SessionSummary {
+  sessionId: string;
+  playerCount: number;
+  completedRounds: number;
+  mvpName: string | null;
+  mvpAvgPoints: number | null;
+}

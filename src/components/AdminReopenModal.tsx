@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Eye, EyeOff, KeyRound, ShieldAlert, Unlock } from "lucide-react";
-import { rpcAdminReopenSession } from "@/lib/supabase";
+import { apiAdminReopenSession } from "@/lib/api-client";
 import { ModalDialog } from "./ModalDialog";
 
 interface AdminReopenModalProps {
@@ -44,7 +44,7 @@ export function AdminReopenModal({
 
     setSubmitting(true);
     try {
-      await rpcAdminReopenSession(sessionId, adminPin.trim());
+      await apiAdminReopenSession(sessionId, adminPin.trim());
       toast.success("Sesi dibuka kembali oleh Admin");
       resetAndClose();
       await onReopened();
