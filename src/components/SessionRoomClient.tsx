@@ -127,6 +127,7 @@ interface SessionRoomClientProps {
   initialAllPlayers: Player[];
   initialSessionPlayers: SessionPlayer[];
   initialMatches: Match[];
+  initialPlayerPriorAvg?: Record<string, number>;
 }
 
 const subscribeNoop = () => () => {};
@@ -138,6 +139,7 @@ export function SessionRoomClient({
   initialAllPlayers,
   initialSessionPlayers,
   initialMatches,
+  initialPlayerPriorAvg = {},
 }: SessionRoomClientProps) {
   const router = useRouter();
   const [session, setSession] = useState<Session>(initialSession);
@@ -399,8 +401,11 @@ export function SessionRoomClient({
   );
 
   const nextUpPreview = useMemo(
-    () => getNextUpPreview(sessionPlayers, matches),
-    [sessionPlayers, matches]
+    () =>
+      getNextUpPreview(sessionPlayers, matches, {
+        playerPriorAvg: initialPlayerPriorAvg,
+      }),
+    [sessionPlayers, matches, initialPlayerPriorAvg]
   );
 
   const { standings, minMatchesForMvp } = useMemo(
@@ -505,7 +510,9 @@ export function SessionRoomClient({
   const handleStartNextRound = async () => {
     if (!requirePin()) return;
 
-    const proposed = generateNextAmericanoMatch(sessionPlayers, matches);
+    const proposed = generateNextAmericanoMatch(sessionPlayers, matches, {
+      playerPriorAvg: initialPlayerPriorAvg,
+    });
     if (!proposed) {
       showToast("Minimal 4 pemain aktif", "error");
       return;
@@ -545,6 +552,7 @@ export function SessionRoomClient({
 
     const proposed = generateNextAmericanoMatch(sessionPlayers, pastMatches, {
       excludeSignatures: excluded,
+      playerPriorAvg: initialPlayerPriorAvg,
     });
     if (!proposed) {
       showToast("Tidak cukup pemain aktif", "error");

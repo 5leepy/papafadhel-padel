@@ -1,22 +1,24 @@
 /**
- * Fair Americano Matchmaking Algorithm
+ * Fair & Fun Americano Matchmaking Algorithm
  *
  * Player selection uses a 4-tier Queue-First ordering to guarantee fair rest rotation
- * and prevent fatigue streaks before optimizing partner/opponent variety:
+ * and prevent fatigue streaks before optimizing partner/opponent variety & skill balance:
  *   - Tier 0: Never played yet (R1 / late joiners enter immediately, then follow normal rotation)
  *   - Tier 1: Rested >= 1 round (ordered by rounds waited DESC, matches played ASC)
  *   - Tier 2: Played 1 consecutive round (ordered by matches played ASC, back-to-back count ASC)
  *   - Tier 3: Cooldown (>= 2 consecutive rounds played; only selected if Tiers 0–2 have < 4 players)
  *
  * Additional mechanics:
- *   - Clique-Break Auto-Mix (8+ players): when the top primary 4-player group overlaps >= 3 players
- *     with 2 rounds ago and nobody just played back-to-back, performs a single balanced cross-swap
- *     with Tier 2 (only swapping players with Tier 1 & roundsWaited === 2) to reduce same-court repeats.
- *   - Cross-Swap Acak Ulang (6+ players): when `excludeSignatures` is provided and primary splits are
- *     exhausted, appends 1-player Tier 2 cross-swap candidates so reshuffling genuinely changes players.
- *   - Subtle Team-Strength Balancing: active after >= 2 completed matches in the current session,
- *     adds a capped penalty (max +35) proportional to team avg-point gap so (#1+#4) vs (#2+#3)
- *     is preferred over (#1+#2) vs (#3+#4), without overriding partner-repeat (+100) or queue tiers.
+ *   - Bayesian Anti-Blowout Skill Balancing: blends optional all-time player average (`playerPriorAvg`)
+ *     with in-session points and applies a steep penalty (capped at +85, below partner repeat +100)
+ *     to block extreme mismatches like (#1+#2) vs (#3+#4) from Round 1 onward.
+ *   - Clique-Break Auto-Mix:
+ *     * 8 equal-count players: performs a clean 2-player cross-swap every ~4 rounds (R3, R7, R11)
+ *       when the top 4 overlaps 4/4 with 2 rounds ago and no back-to-back occurred in the last 2 rounds.
+ *     * 9+ players (or 8p with late joiners): performs a 1-player cross-swap with a spread guard
+ *       (`incoming.matchesPlayed <= dropped.matchesPlayed`) so match spread stays tight.
+ *   - Cross-Swap Acak Ulang (5+ players): when `excludeSignatures` is provided and primary splits are
+ *     exhausted, appends 1-player cross-swap candidates so reshuffling genuinely changes who sits out.
  */
 
 import type { Match, ProposedLineup, SessionPlayer } from "./types";
@@ -37,6 +39,16 @@ interface PlayerHistory {
 
 function pairKey(a: string, b: string): string {
   return a < b ? `${a}|${b}` : `${b}|${a}`;
+}
+
+function pairsOf(ids: string[]): [string, string][] {
+  const out: [string, string][] = [];
+  for (let i = 0; i < ids.length; i++) {
+    for (let j = i + 1; j < ids.length; j++) {
+      out.push([ids[i], ids[j]]);
+    }
+  }
+  return out;
 }
 
 function countSameCourtRepeats(
@@ -155,11 +167,18 @@ export function computePlayerHistories(
               : teamB[0];
     }
 
-    // Reset consecutivePlayed & track consecutiveRested for players who sat out this round
+    // Reset consecutivePlayed & track consecutiveRested for active players who sat out this round
+    const statusByPlayer = new Map(
+      sessionPlayers.map((sp) => [sp.player_id, sp.status])
+    );
     for (const [pid, h] of histories) {
       if (!allFour.includes(pid) && h.lastRoundPlayed < m.round_number) {
         h.consecutivePlayed = 0;
-        if (m.round_number >= h.joinedAtRound && h.matchesPlayed > 0) {
+        if (
+          statusByPlayer.get(pid) === "active" &&
+          m.round_number >= h.joinedAtRound &&
+          h.matchesPlayed > 0
+        ) {
           h.consecutiveRested += 1;
           if (h.consecutiveRested >= 2) {
             h.doubleRestCount += 1;
@@ -192,16 +211,27 @@ interface EvaluatedSplit {
 interface BalanceContext {
   enabled: boolean;
   fallbackAvg: number;
+  playerPriorAvg?: Record<string, number>;
 }
 
 function getPlayerAvg(
   pid: string,
   histories: Map<string, PlayerHistory>,
-  fallbackAvg: number
+  balance: BalanceContext
 ): number {
   const h = histories.get(pid);
-  if (!h || h.completedMatches === 0) return fallbackAvg;
-  return h.totalPoints / h.completedMatches;
+  const cm = h?.completedMatches ?? 0;
+  const tp = h?.totalPoints ?? 0;
+  const priorVal = balance.playerPriorAvg?.[pid];
+  const hasPrior = typeof priorVal === "number" && Number.isFinite(priorVal);
+
+  if (hasPrior) {
+    // Bayesian blend: all-time prior (weight 3) smoothly adapts to today's form
+    return (priorVal * 3 + tp) / (3 + cm);
+  }
+  if (cm === 0) return balance.fallbackAvg;
+  // Shrink single-match session noise toward neutral average (weight 2)
+  return (balance.fallbackAvg * 2 + tp) / (2 + cm);
 }
 
 function evaluateSplit(
@@ -220,30 +250,32 @@ function evaluateSplit(
   const partnerRepeats = pA + pB;
   penalty += partnerRepeats * 100;
 
-  // Extra penalty if exact same partner as their previous match
-  if (histories.get(teamA[0])?.lastPartnerId === teamA[1]) penalty += 15;
-  if (histories.get(teamB[0])?.lastPartnerId === teamB[1]) penalty += 15;
+  // Strong penalty if exact same partner as their immediately previous match
+  if (histories.get(teamA[0])?.lastPartnerId === teamA[1]) penalty += 45;
+  if (histories.get(teamB[0])?.lastPartnerId === teamB[1]) penalty += 45;
 
   // Moderate penalty for repeating opponents
   for (const a of teamA) {
     for (const b of teamB) {
       const opp = opponentCounts.get(pairKey(a, b)) ?? 0;
-      penalty += opp * 20;
+      penalty += opp * 12;
     }
   }
 
-  // Subtle team-balance penalty (active after >= 2 completed matches in this session):
-  // Prefers (#1 + #4) vs (#2 + #3) over lopsided (#1 + #2) vs (#3 + #4),
-  // capped at +35 so partner variety (+100) and queue fairness always stay higher priority.
+  // Steep anti-blowout team-balance penalty (active from R1 when prior exists, or after >= 2 matches):
+  // Gentle for small gaps (< 2.0), steep for extreme mismatches (e.g. #1+#2 vs #3+#4),
+  // capped at +85 so partner variety (+100) and queue tiers always stay higher priority.
   if (balance.enabled) {
     const teamAStrength =
-      getPlayerAvg(teamA[0], histories, balance.fallbackAvg) +
-      getPlayerAvg(teamA[1], histories, balance.fallbackAvg);
+      getPlayerAvg(teamA[0], histories, balance) +
+      getPlayerAvg(teamA[1], histories, balance);
     const teamBStrength =
-      getPlayerAvg(teamB[0], histories, balance.fallbackAvg) +
-      getPlayerAvg(teamB[1], histories, balance.fallbackAvg);
+      getPlayerAvg(teamB[0], histories, balance) +
+      getPlayerAvg(teamB[1], histories, balance);
     const balanceDiff = Math.abs(teamAStrength - teamBStrength);
-    penalty += Math.min(35, balanceDiff * 6);
+    const linear = balanceDiff * 10;
+    const steep = balanceDiff > 2.0 ? (balanceDiff - 2.0) ** 2 * 10 : 0;
+    penalty += Math.min(85, linear + steep);
   }
 
   return {
@@ -342,6 +374,7 @@ export function generateNextAmericanoMatch(
   options?: {
     excludeSignatures?: string[];
     rng?: () => number;
+    playerPriorAvg?: Record<string, number>;
   }
 ): ProposedLineup | null {
   const activePlayers = sessionPlayers.filter((sp) => sp.status === "active");
@@ -349,6 +382,7 @@ export function generateNextAmericanoMatch(
 
   const rng = options?.rng ?? Math.random;
   const excluded = new Set(options?.excludeSignatures ?? []);
+  const playerPriorAvg = options?.playerPriorAvg;
 
   const {
     histories,
@@ -359,9 +393,17 @@ export function generateNextAmericanoMatch(
     overallAvgPoints,
   } = computePlayerHistories(sessionPlayers, matches);
 
+  const hasAnyPrior =
+    playerPriorAvg !== undefined &&
+    activePlayers.some((sp) => {
+      const v = playerPriorAvg[sp.player_id];
+      return typeof v === "number" && Number.isFinite(v);
+    });
+
   const balance: BalanceContext = {
-    enabled: completedMatchesCount >= 2,
+    enabled: completedMatchesCount >= 2 || hasAnyPrior,
     fallbackAvg: overallAvgPoints,
+    playerPriorAvg,
   };
 
   const nextRound = latestRound + 1;
@@ -450,6 +492,9 @@ export function generateNextAmericanoMatch(
       const r = rankedMap.get(pid)!;
       return acc - r.doubleRestCount * 5 + r.backToBackCount * 5;
     }, 0);
+    // Light anti-kloter tie-breaker (* 2) to encourage fresh encounters without hurting skill balance
+    const familiarityPenalty =
+      countSameCourtRepeats(four, partnerCounts, opponentCounts) * 2;
 
     for (const [tA, tB] of threeSplitsOf(four)) {
       const evaluated = evaluateSplit(
@@ -463,7 +508,11 @@ export function generateNextAmericanoMatch(
       primaryCandidates.push({
         lineup: evaluated.lineup,
         partnerRepeats: evaluated.partnerRepeats,
-        totalScore: evaluated.lineup.penalty + tiePenalty + rng() * 0.5,
+        totalScore:
+          evaluated.lineup.penalty +
+          tiePenalty +
+          familiarityPenalty +
+          rng() * 0.5,
       });
     }
   }
@@ -482,13 +531,24 @@ export function generateNextAmericanoMatch(
 
   const buildCrossSwapCandidates = (
     baseFour: [string, string, string, string],
-    filterStrict: boolean
+    filterStrict: boolean,
+    incomingPool: RankedPlayer[] = tier2Pool
   ): { lineup: ProposedLineup; totalScore: number }[] => {
     const swappableIndices = [0, 1, 2, 3].filter((idx) => {
       const r = rankedMap.get(baseFour[idx])!;
-      return r.tier === 1 && r.roundsWaited === 2;
+      if (filterStrict) {
+        return r.tier === 1 && r.roundsWaited === 2;
+      }
+      // For Acak Ulang (reshuffle), allow swapping any non-Tier-0 player who hasn't double-rested
+      return r.tier !== 0 && !(r.tier === 1 && r.roundsWaited >= 3);
     });
-    if (swappableIndices.length === 0 || tier2Pool.length === 0) return [];
+    if (swappableIndices.length === 0 || incomingPool.length === 0) return [];
+
+    const baseSet = new Set(baseFour);
+    const eligibleIncoming = incomingPool.filter(
+      (inc) => !baseSet.has(inc.playerId)
+    );
+    if (eligibleIncoming.length === 0) return [];
 
     const minPrimaryPartnerRepeats = Math.min(
       ...primaryCandidates.map((c) => c.partnerRepeats)
@@ -504,7 +564,11 @@ export function generateNextAmericanoMatch(
       const dropped = rankedMap.get(baseFour[dropIdx])!;
       const keptThree = baseFour.filter((_, idx) => idx !== dropIdx);
 
-      for (const incoming of tier2Pool) {
+      for (const incoming of eligibleIncoming) {
+        // Spread guard on auto-mix: never widen match spread by pulling someone who already played more
+        if (filterStrict && incoming.matchesPlayed > dropped.matchesPlayed) {
+          continue;
+        }
         const mixedFour = [...keptThree, incoming.playerId] as [
           string,
           string,
@@ -553,13 +617,102 @@ export function generateNextAmericanoMatch(
     return results;
   };
 
+  const buildTwoPlayerSwapCandidates = (
+    baseFour: [string, string, string, string]
+  ): { lineup: ProposedLineup; totalScore: number }[] => {
+    if (tier2Pool.length !== 4) return [];
+    const tier2Ids = tier2Pool.map((r) => r.playerId);
+    const results: { lineup: ProposedLineup; totalScore: number }[] = [];
+
+    for (const keep2 of pairsOf(baseFour)) {
+      const drop2 = baseFour.filter((pid) => !keep2.includes(pid));
+      for (const in2 of pairsOf(tier2Ids)) {
+        const mixedFour = [...keep2, ...in2] as [string, string, string, string];
+        let swapFairnessPenalty = 0;
+        for (const id of in2) {
+          const r = rankedMap.get(id)!;
+          swapFairnessPenalty += r.backToBackCount * 60 + r.matchesPlayed * 15;
+        }
+        for (const id of drop2) {
+          const r = rankedMap.get(id)!;
+          swapFairnessPenalty += r.doubleRestCount * 60 - r.matchesPlayed * 15;
+        }
+        const familiarityPenalty =
+          countSameCourtRepeats(mixedFour, partnerCounts, opponentCounts) * 10;
+
+        for (const [tA, tB] of threeSplitsOf(mixedFour)) {
+          const evaluated = evaluateSplit(
+            tA,
+            tB,
+            histories,
+            partnerCounts,
+            opponentCounts,
+            balance
+          );
+          results.push({
+            lineup: evaluated.lineup,
+            totalScore:
+              evaluated.lineup.penalty +
+              swapFairnessPenalty +
+              familiarityPenalty +
+              rng() * 0.5,
+          });
+        }
+      }
+    }
+
+    results.sort((x, y) => x.totalScore - y.totalScore);
+    return results;
+  };
+
   if (bestPrimary) {
     const bestPrimaryFour: [string, string, string, string] = [
       ...bestPrimary.lineup.teamA,
       ...bestPrimary.lineup.teamB,
     ];
     const noRecentBackToBack = !ranked.some((r) => r.consecutivePlayed >= 2);
+    const prev1 = matches.find((m) => m.round_number === nextRound - 1);
     const twoRoundsAgo = matches.find((m) => m.round_number === nextRound - 2);
+    const threeRoundsAgo = matches.find((m) => m.round_number === nextRound - 3);
+
+    const hadBackToBackInLastTwoRounds = (() => {
+      if (!noRecentBackToBack) return true;
+      if (prev1 && twoRoundsAgo) {
+        const s1 = new Set([
+          prev1.team_a_p1,
+          prev1.team_a_p2,
+          prev1.team_b_p1,
+          prev1.team_b_p2,
+        ]);
+        const s2 = [
+          twoRoundsAgo.team_a_p1,
+          twoRoundsAgo.team_a_p2,
+          twoRoundsAgo.team_b_p1,
+          twoRoundsAgo.team_b_p2,
+        ];
+        if (s2.some((p) => s1.has(p))) return true;
+      }
+      if (twoRoundsAgo && threeRoundsAgo) {
+        const s2 = new Set([
+          twoRoundsAgo.team_a_p1,
+          twoRoundsAgo.team_a_p2,
+          twoRoundsAgo.team_b_p1,
+          twoRoundsAgo.team_b_p2,
+        ]);
+        const s3 = [
+          threeRoundsAgo.team_a_p1,
+          threeRoundsAgo.team_a_p2,
+          threeRoundsAgo.team_b_p1,
+          threeRoundsAgo.team_b_p2,
+        ];
+        if (s3.some((p) => s2.has(p))) return true;
+      }
+      return false;
+    })();
+
+    const is8pAllEqualPlayed =
+      activePlayers.length === 8 &&
+      ranked.every((r) => r.matchesPlayed === ranked[0].matchesPlayed);
 
     if (
       activePlayers.length >= 8 &&
@@ -576,8 +729,26 @@ export function generateNextAmericanoMatch(
       const overlapTwoAgo = bestPrimaryFour.filter((pid) =>
         twoRoundsAgoSet.has(pid)
       ).length;
+      const allPrimarySwappable = bestPrimaryFour.every((pid) => {
+        const r = rankedMap.get(pid)!;
+        return r.tier === 1 && r.roundsWaited === 2;
+      });
 
-      if (overlapTwoAgo >= 3) {
+      if (
+        is8pAllEqualPlayed &&
+        !hadBackToBackInLastTwoRounds &&
+        overlapTwoAgo === 4 &&
+        allPrimarySwappable &&
+        tier2Pool.length === 4
+      ) {
+        // 8-player equal-count clean 2-player swap (fires on R3, R7, R11 -> spread stays 0 on even rounds)
+        const twoSwapCandidates = buildTwoPlayerSwapCandidates(bestPrimaryFour);
+        if (twoSwapCandidates.length > 0) {
+          allCandidates.push(...twoSwapCandidates);
+          addedAutoMix = true;
+        }
+      } else if (overlapTwoAgo >= 3 && !is8pAllEqualPlayed) {
+        // 9+ players or 8p with late joiners: 1-player cross-swap with spread guard
         const mixCandidates = buildCrossSwapCandidates(bestPrimaryFour, true);
         if (mixCandidates.length > 0) {
           allCandidates.push(...mixCandidates);
@@ -591,16 +762,18 @@ export function generateNextAmericanoMatch(
     }
 
     // Unblock "Acak Ulang": once primary splits of a locked group are excluded,
-    // append 1-player Tier 2 cross-swaps so reshuffling can actually swap players.
-    if (
-      excluded.size > 0 &&
-      activePlayers.length >= 6 &&
-      tier2Pool.length > 0 &&
-      !addedAutoMix
-    ) {
+    // append 1-player cross-swaps (for 5+ players) so reshuffling can actually swap who sits out.
+    if (excluded.size > 0 && activePlayers.length >= 5 && !addedAutoMix) {
+      const baseSet = new Set(bestPrimaryFour);
+      const nonPrimaryActive = ranked.filter((r) => !baseSet.has(r.playerId));
+      const reshufflePool =
+        tier2Pool.some((r) => !baseSet.has(r.playerId))
+          ? tier2Pool
+          : nonPrimaryActive;
       const reshuffleCrossSwaps = buildCrossSwapCandidates(
         bestPrimaryFour,
-        false
+        false,
+        reshufflePool
       );
       allCandidates.push(...reshuffleCrossSwaps);
     }
@@ -634,7 +807,10 @@ export interface NextUpPreview {
  */
 export function getNextUpPreview(
   sessionPlayers: SessionPlayer[],
-  matches: Match[]
+  matches: Match[],
+  options?: {
+    playerPriorAvg?: Record<string, number>;
+  }
 ): NextUpPreview | null {
   const activePlayers = sessionPlayers.filter((sp) => sp.status === "active");
   if (activePlayers.length < 4) return null;
@@ -657,6 +833,7 @@ export function getNextUpPreview(
   );
   const proposed = generateNextAmericanoMatch(sessionPlayers, matches, {
     rng: () => 0.5,
+    playerPriorAvg: options?.playerPriorAvg,
   });
   if (!proposed) return null;
 

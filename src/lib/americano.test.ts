@@ -230,6 +230,7 @@ describe("Fair Americano Rotation Engine", () => {
     const counts = new Map<string, number>();
     let firstGroup = new Set<string>();
     let firstCrossRound: number | null = null;
+    let exactRepeatTwoAgoCount = 0;
     const roundGroups: Set<string>[] = [];
 
     for (let round = 1; round <= 12; round++) {
@@ -250,7 +251,11 @@ describe("Fair Americano Rotation Engine", () => {
       if (round >= 3) {
         const twoAgo = roundGroups[round - 3];
         const exactRepeatTwoAgo = four.every((id) => twoAgo.has(id));
-        expect(exactRepeatTwoAgo).toBe(false);
+        if (exactRepeatTwoAgo) exactRepeatTwoAgoCount += 1;
+        // Swap rounds (R3, R7, R11) and their immediate pairs (R4, R8, R12) must break the clique
+        if (round % 4 === 3 || round % 4 === 0) {
+          expect(exactRepeatTwoAgo).toBe(false);
+        }
       }
       roundGroups.push(groupSet);
 
@@ -288,8 +293,8 @@ describe("Fair Americano Rotation Engine", () => {
     }
 
     // Clique-Break Auto-Mix must break the initial 4+4 lock early (by round 4)
-    expect(firstCrossRound).not.toBeNull();
-    expect(firstCrossRound!).toBeLessThanOrEqual(4);
+    expect(firstCrossRound).toBe(3);
+    expect(exactRepeatTwoAgoCount).toBeLessThanOrEqual(4);
     const vals = Array.from(counts.values());
     expect(Math.max(...vals) - Math.min(...vals)).toBeLessThanOrEqual(1);
   });
@@ -939,6 +944,354 @@ describe("Standings (Avg Points + MVP Threshold) & WhatsApp Recap", () => {
 
       expect(a).toEqual(b);
       expect(a).toEqual(c);
+    });
+  });
+
+  describe("Fun & Skill-Balanced Matchmaking Guards", () => {
+    it("uses playerPriorAvg from Round 1 to prevent extreme blowouts (e.g. #1+#2 vs #3+#4)", () => {
+      const { sessionPlayers } = makePlayers(4);
+      const playerPriorAvg = {
+        p1: 13.8, // Amar
+        p2: 12.1, // Suhel
+        p3: 10.4, // Nadir
+        p4: 8.4, // Mamad
+      };
+
+      const r1 = generateNextAmericanoMatch(sessionPlayers, [], {
+        playerPriorAvg,
+        rng: () => 0.1,
+      });
+      expect(r1).not.toBeNull();
+      const topTwoTogether =
+        (r1!.teamA.includes("p1") && r1!.teamA.includes("p2")) ||
+        (r1!.teamB.includes("p1") && r1!.teamB.includes("p2"));
+      expect(topTwoTogether).toBe(false);
+    });
+
+    it("blocks extreme mismatch even when opponent repeats favor the lopsided split", () => {
+      // Simulate p1+p2 previously playing as opponents twice so opp-repeat penalty tries to pair them
+      const { sessionPlayers } = makePlayers(6);
+      const playerPriorAvg = {
+        p1: 13.8,
+        p2: 12.1,
+        p3: 10.4,
+        p4: 8.4,
+        p5: 10.5,
+        p6: 10.5,
+      };
+      const matches: Match[] = [
+        {
+          id: "m1",
+          session_id: "s1",
+          round_number: 1,
+          court_number: 1,
+          team_a_p1: "p1",
+          team_a_p2: "p5",
+          team_b_p1: "p2",
+          team_b_p2: "p6",
+          score_a: 12,
+          score_b: 9,
+          status: "completed",
+          created_at: "",
+          completed_at: "",
+        },
+        {
+          id: "m2",
+          session_id: "s1",
+          round_number: 2,
+          court_number: 1,
+          team_a_p1: "p1",
+          team_a_p2: "p6",
+          team_b_p1: "p2",
+          team_b_p2: "p5",
+          score_a: 11,
+          score_b: 10,
+          status: "completed",
+          created_at: "",
+          completed_at: "",
+        },
+      ];
+
+      // Only p1, p2, p3, p4 are active so the 4 players on court are fixed
+      const fourActive = sessionPlayers.map((sp) =>
+        sp.player_id === "p5" || sp.player_id === "p6"
+          ? { ...sp, status: "paused" as const }
+          : sp
+      );
+
+      const proposed = generateNextAmericanoMatch(fourActive, matches, {
+        playerPriorAvg,
+        rng: () => 0.5,
+      });
+      expect(proposed).not.toBeNull();
+      const topTwoTogether =
+        (proposed!.teamA.includes("p1") && proposed!.teamA.includes("p2")) ||
+        (proposed!.teamB.includes("p1") && proposed!.teamB.includes("p2"));
+      expect(topTwoTogether).toBe(false);
+    });
+
+    it("breaks 8-player 4v4 cliques with a 2-player swap at R3 and keeps 12-round spread at 0", () => {
+      const { sessionPlayers } = makePlayers(8);
+      const matches: Match[] = [
+        {
+          id: "m1",
+          session_id: "s1",
+          round_number: 1,
+          court_number: 1,
+          team_a_p1: "p1",
+          team_a_p2: "p2",
+          team_b_p1: "p3",
+          team_b_p2: "p4",
+          score_a: 11,
+          score_b: 10,
+          status: "completed",
+          created_at: "",
+          completed_at: "",
+        },
+        {
+          id: "m2",
+          session_id: "s1",
+          round_number: 2,
+          court_number: 1,
+          team_a_p1: "p5",
+          team_a_p2: "p6",
+          team_b_p1: "p7",
+          team_b_p2: "p8",
+          score_a: 12,
+          score_b: 9,
+          status: "completed",
+          created_at: "",
+          completed_at: "",
+        },
+      ];
+
+      const r3 = generateNextAmericanoMatch(sessionPlayers, matches, {
+        rng: () => 0.25,
+      });
+      expect(r3).not.toBeNull();
+      const r3Four = [...r3!.teamA, ...r3!.teamB];
+      const fromR1 = r3Four.filter((id) =>
+        ["p1", "p2", "p3", "p4"].includes(id)
+      ).length;
+      // 2-player swap: exactly 2 from R1 and 2 from R2
+      expect(fromR1).toBe(2);
+
+      // Continue to 12 rounds and ensure spread is 0 (6 matches each)
+      for (let round = 3; round <= 12; round++) {
+        const next = generateNextAmericanoMatch(sessionPlayers, matches, {
+          rng: () => 0.25,
+        });
+        expect(next).not.toBeNull();
+        matches.push({
+          id: `m${round}`,
+          session_id: "s1",
+          round_number: round,
+          court_number: 1,
+          team_a_p1: next!.teamA[0],
+          team_a_p2: next!.teamA[1],
+          team_b_p1: next!.teamB[0],
+          team_b_p2: next!.teamB[1],
+          score_a: 11,
+          score_b: 10,
+          status: "completed",
+          created_at: "",
+          completed_at: "",
+        });
+      }
+
+      const counts = new Map<string, number>();
+      for (const m of matches) {
+        for (const pid of [m.team_a_p1, m.team_a_p2, m.team_b_p1, m.team_b_p2]) {
+          counts.set(pid, (counts.get(pid) ?? 0) + 1);
+        }
+      }
+      const vals = Array.from(counts.values());
+      expect(Math.max(...vals) - Math.min(...vals)).toBe(0);
+    });
+
+    it("allows 5-player Acak Ulang (reshuffle) to swap the resting player when primary 4 are locked", () => {
+      const { sessionPlayers } = makePlayers(5);
+      // After 4 rounds of 5p, p5 rested R4 (Tier 1, 3 matches), p1..p3 played R4 (Tier 2, 3 matches),
+      // p4 played R4 (Tier 3, 4 matches). Primary 4 is locked to {p5, p1, p2, p3} with only 3 splits.
+      const matches: Match[] = [
+        {
+          id: "m1",
+          session_id: "s1",
+          round_number: 1,
+          court_number: 1,
+          team_a_p1: "p1",
+          team_a_p2: "p2",
+          team_b_p1: "p3",
+          team_b_p2: "p4",
+          score_a: 11,
+          score_b: 10,
+          status: "completed",
+          created_at: "",
+          completed_at: "",
+        },
+        {
+          id: "m2",
+          session_id: "s1",
+          round_number: 2,
+          court_number: 1,
+          team_a_p1: "p5",
+          team_a_p2: "p1",
+          team_b_p1: "p2",
+          team_b_p2: "p4",
+          score_a: 11,
+          score_b: 10,
+          status: "completed",
+          created_at: "",
+          completed_at: "",
+        },
+        {
+          id: "m3",
+          session_id: "s1",
+          round_number: 3,
+          court_number: 1,
+          team_a_p1: "p3",
+          team_a_p2: "p5",
+          team_b_p1: "p1",
+          team_b_p2: "p4",
+          score_a: 11,
+          score_b: 10,
+          status: "completed",
+          created_at: "",
+          completed_at: "",
+        },
+        {
+          id: "m4",
+          session_id: "s1",
+          round_number: 4,
+          court_number: 1,
+          team_a_p1: "p2",
+          team_a_p2: "p3",
+          team_b_p1: "p5",
+          team_b_p2: "p4",
+          score_a: 11,
+          score_b: 10,
+          status: "completed",
+          created_at: "",
+          completed_at: "",
+        },
+      ];
+
+      // At R5, p1 rested R4 (Tier 1), p2/p3/p5 played R4 (Tier 2/3, 3 matches), p4 played 4x (Tier 3).
+      // Primary 4 is locked to {p1, p2, p3, p5} -> only 3 splits unless 5p reshuffle cross-swap is enabled.
+      const excluded: string[] = [];
+      const uniqueSigs = new Set<string>();
+      const uniqueGroups = new Set<string>();
+      for (let i = 0; i < 6; i++) {
+        const p = generateNextAmericanoMatch(sessionPlayers, matches, {
+          excludeSignatures: excluded,
+          rng: () => 0.2,
+        });
+        expect(p).not.toBeNull();
+        excluded.push(p!.signature);
+        uniqueSigs.add(p!.signature);
+        uniqueGroups.add([...p!.teamA, ...p!.teamB].sort().join("|"));
+      }
+      expect(uniqueSigs.size).toBeGreaterThan(3);
+      expect(uniqueGroups.size).toBeGreaterThan(1);
+    });
+
+    it("strongly avoids pairing the exact same partner in consecutive rounds over opponent repeats", () => {
+      const { sessionPlayers } = makePlayers(6);
+      // p5 & p6 are paused during the target round so {p1,p2,p3,p4} is fixed.
+      // Give p1 vs p2 two prior opponent encounters (via p5 & p6 so p2 never partners p3/p4),
+      // and give all 3 splits of {p1,p2,p3,p4} exactly 1 partner repeat each, with (p1+p2) being lastPartner.
+      const matches: Match[] = [
+        {
+          id: "m1",
+          session_id: "s1",
+          round_number: 1,
+          court_number: 1,
+          team_a_p1: "p1",
+          team_a_p2: "p5",
+          team_b_p1: "p2",
+          team_b_p2: "p6",
+          score_a: 11,
+          score_b: 10,
+          status: "completed",
+          created_at: "",
+          completed_at: "",
+        },
+        {
+          id: "m2",
+          session_id: "s1",
+          round_number: 2,
+          court_number: 1,
+          team_a_p1: "p1",
+          team_a_p2: "p6",
+          team_b_p1: "p2",
+          team_b_p2: "p5",
+          score_a: 11,
+          score_b: 10,
+          status: "completed",
+          created_at: "",
+          completed_at: "",
+        },
+        {
+          id: "m3",
+          session_id: "s1",
+          round_number: 3,
+          court_number: 1,
+          team_a_p1: "p1",
+          team_a_p2: "p3",
+          team_b_p1: "p2",
+          team_b_p2: "p4",
+          score_a: 11,
+          score_b: 10,
+          status: "completed",
+          created_at: "",
+          completed_at: "",
+        },
+        {
+          id: "m4",
+          session_id: "s1",
+          round_number: 4,
+          court_number: 1,
+          team_a_p1: "p1",
+          team_a_p2: "p4",
+          team_b_p1: "p2",
+          team_b_p2: "p3",
+          score_a: 11,
+          score_b: 10,
+          status: "completed",
+          created_at: "",
+          completed_at: "",
+        },
+        {
+          id: "m5",
+          session_id: "s1",
+          round_number: 5,
+          court_number: 1,
+          team_a_p1: "p1",
+          team_a_p2: "p2",
+          team_b_p1: "p3",
+          team_b_p2: "p4",
+          score_a: 11,
+          score_b: 10,
+          status: "completed",
+          created_at: "",
+          completed_at: "",
+        },
+      ];
+
+      const fourActive = sessionPlayers.map((sp) =>
+        sp.player_id === "p5" || sp.player_id === "p6"
+          ? { ...sp, status: "paused" as const }
+          : sp
+      );
+
+      const rNext = generateNextAmericanoMatch(fourActive, matches, {
+        rng: () => 0.1,
+      });
+      expect(rNext).not.toBeNull();
+      const repeatedLast =
+        (rNext!.teamA.includes("p1") && rNext!.teamA.includes("p2")) ||
+        (rNext!.teamB.includes("p1") && rNext!.teamB.includes("p2"));
+      expect(repeatedLast).toBe(false);
     });
   });
 });

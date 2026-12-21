@@ -68,6 +68,7 @@ export default async function SessionPage({
       initialAllPlayers={bundle.allPlayers}
       initialSessionPlayers={bundle.sessionPlayers}
       initialMatches={bundle.matches}
+      initialPlayerPriorAvg={bundle.playerPriorAvg}
     />
   );
 }

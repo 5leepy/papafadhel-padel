@@ -216,6 +216,7 @@ export async function fetchSessionBundleByCode(code: string): Promise<{
   allPlayers: Player[];
   sessionPlayers: SessionPlayer[];
   matches: Match[];
+  playerPriorAvg: Record<string, number>;
 }> {
   const supabase = getSupabaseClient();
 
@@ -227,12 +228,18 @@ export async function fetchSessionBundleByCode(code: string): Promise<{
 
   if (sessionErr) throw new Error(sessionErr.message);
   if (!sessionData) {
-    return { session: null, allPlayers: [], sessionPlayers: [], matches: [] };
+    return {
+      session: null,
+      allPlayers: [],
+      sessionPlayers: [],
+      matches: [],
+      playerPriorAvg: {},
+    };
   }
 
   const session = sessionData as Session;
 
-  const [playersRes, spRes, matchesRes] = await Promise.all([
+  const [playersRes, spRes, matchesRes, allTimeRes] = await Promise.all([
     supabase.from("players").select("*").order("name", { ascending: true }),
     supabase
       .from("session_players")
@@ -244,11 +251,23 @@ export async function fetchSessionBundleByCode(code: string): Promise<{
       .select("*")
       .eq("session_id", session.id)
       .order("round_number", { ascending: true }),
+    supabase.rpc("get_all_time_standings"),
   ]);
 
   if (playersRes.error) throw new Error(playersRes.error.message);
   if (spRes.error) throw new Error(spRes.error.message);
   if (matchesRes.error) throw new Error(matchesRes.error.message);
+
+  const playerPriorAvg: Record<string, number> = {};
+  if (!allTimeRes.error && Array.isArray(allTimeRes.data)) {
+    for (const row of allTimeRes.data as AllTimeStandingRow[]) {
+      const mp = Number(row.matches_played ?? 0);
+      const avg = Number(row.avg_points ?? NaN);
+      if (mp >= 1 && Number.isFinite(avg)) {
+        playerPriorAvg[row.player_id] = avg;
+      }
+    }
+  }
 
   const allPlayers = (playersRes.data ?? []) as Player[];
   const playersMap = new Map(allPlayers.map((p) => [p.id, p]));
@@ -262,6 +281,7 @@ export async function fetchSessionBundleByCode(code: string): Promise<{
     allPlayers,
     sessionPlayers,
     matches: (matchesRes.data ?? []) as Match[],
+    playerPriorAvg,
   };
 }
 
