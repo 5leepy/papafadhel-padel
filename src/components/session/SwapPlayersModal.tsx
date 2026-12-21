@@ -70,11 +70,6 @@ export function SwapPlayersModal({
       <div className="space-y-3">
         {SLOT_LABELS.map(({ idx, label, color }) => (
           <div key={idx}>
-            <label
-              className={`mb-1 block text-[11px] font-bold uppercase tracking-wider ${color}`}
-            >
-              {label}
-            </label>
             <Select.Root
               value={slots[idx]}
               onValueChange={(nextVal) => {
@@ -86,6 +81,11 @@ export function SwapPlayersModal({
                 });
               }}
             >
+              <Select.Label
+                className={`mb-1 block text-[11px] font-bold uppercase tracking-wider ${color}`}
+              >
+                {label}
+              </Select.Label>
               <Select.Trigger className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-[#070B14] px-3.5 py-2.5 text-sm font-semibold text-white transition hover:border-white/25 focus:border-[#D4FF00] focus:outline-none">
                 <Select.Value>
                   {getPlayerName(slots[idx])}
@@ -95,8 +95,12 @@ export function SwapPlayersModal({
                 </Select.Icon>
               </Select.Trigger>
               <Select.Portal>
-                <Select.Positioner sideOffset={6} className="z-[70]">
-                  <Select.Popup className="max-h-60 min-w-[var(--anchor-width)] overflow-y-auto rounded-xl border border-white/15 bg-[#0F1624] p-1 text-white shadow-2xl outline-none">
+                <Select.Positioner
+                  alignItemWithTrigger={false}
+                  sideOffset={6}
+                  className="z-[70]"
+                >
+                  <Select.Popup className="max-h-[min(15rem,var(--available-height))] min-w-[var(--anchor-width)] overflow-y-auto rounded-xl border border-white/15 bg-[#0F1624] p-1 text-white shadow-2xl outline-none transition-all duration-150 data-starting-style:scale-95 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0">
                     <Select.List className="space-y-0.5">
                       {activePlayers.map((sp) => (
                         <Select.Item

@@ -47,8 +47,8 @@ export function AdminResetPinModal({
       setErrorMsg("Masukkan Master PIN Admin.");
       return;
     }
-    if (cleanNew.length < 4 || cleanNew.length > 8) {
-      setErrorMsg("PIN sesi baru harus 4–8 karakter.");
+    if (!/^\d{4}$/.test(cleanNew)) {
+      setErrorMsg("PIN sesi baru harus 4 digit angka.");
       return;
     }
 
@@ -107,15 +107,19 @@ export function AdminResetPinModal({
 
         <div>
           <label className="mb-1.5 block text-xs font-semibold text-[#CBD5E1]">
-            PIN Sesi Baru (4–8 karakter)
+            PIN Sesi Baru (4 Digit Angka)
           </label>
           <div className="flex items-center gap-2">
             <input
               type="text"
+              inputMode="numeric"
+              pattern="\d{4}"
               value={newPin}
-              onChange={(e) => setNewPin(e.target.value)}
+              onChange={(e) =>
+                setNewPin(e.target.value.replace(/\D/g, "").slice(0, 4))
+              }
               placeholder="Contoh: 4829"
-              maxLength={8}
+              maxLength={4}
               className="w-full rounded-xl border border-white/10 bg-[#070B14] px-3.5 py-2.5 font-mono text-base font-bold tracking-[0.2em] text-[#D4FF00] placeholder:tracking-normal placeholder:text-[#64748B] focus:border-[#D4FF00] focus:outline-none sm:text-sm"
             />
             <button

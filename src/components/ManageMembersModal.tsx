@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { formatPlayerName } from "@/lib/format";
 import {
+  AuthRequiredError,
   apiCheckAdminAuth,
   apiDeleteUnusedPlayer,
   apiRenameOrMergePlayer,
@@ -54,7 +55,7 @@ export function ManageMembersModal({
     let active = true;
     apiCheckAdminAuth()
       .then((ok) => {
-        if (active && ok) setIsUnlocked(true);
+        if (active) setIsUnlocked(ok);
       })
       .catch(() => {});
     return () => {
@@ -134,6 +135,9 @@ export function ManageMembersModal({
       );
       onUpdated();
     } catch (err) {
+      if (err instanceof AuthRequiredError) {
+        setIsUnlocked(false);
+      }
       setErrorMsg(err instanceof Error ? err.message : "Gagal mengubah nama.");
     } finally {
       setBusyId(null);
@@ -149,6 +153,9 @@ export function ManageMembersModal({
       toast.success(`"${player.name}" dihapus`);
       onUpdated();
     } catch (err) {
+      if (err instanceof AuthRequiredError) {
+        setIsUnlocked(false);
+      }
       setErrorMsg(
         err instanceof Error ? err.message : "Gagal menghapus member."
       );

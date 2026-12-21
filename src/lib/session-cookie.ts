@@ -25,13 +25,14 @@ function deriveKey(secret: string): Buffer {
 }
 
 export function getCookieSecret(): string {
-  const explicit = process.env.SESSION_COOKIE_SECRET;
+  const explicit = process.env.SESSION_COOKIE_SECRET?.trim();
   if (explicit && explicit.length >= 16) return explicit;
-  const fallbackSeed =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
-    "papafadhel-local-dev-secret";
-  return `pf_cookie_v1:${fallbackSeed}`;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "SESSION_COOKIE_SECRET must be set (min 16 characters) in production."
+    );
+  }
+  return "pf_cookie_v1:papafadhel-local-dev-secret";
 }
 
 export function encryptAuthCookie(

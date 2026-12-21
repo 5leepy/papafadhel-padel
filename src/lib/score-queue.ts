@@ -34,6 +34,12 @@ export function createScoreUpdateQueue(
         for (const w of currentWaiters) w.resolve();
       } catch (err) {
         for (const w of currentWaiters) w.reject(err);
+        const state = states.get(matchId);
+        if (state) {
+          for (const w of state.waiters) w.reject(err);
+          states.delete(matchId);
+        }
+        return;
       }
 
       const state = states.get(matchId);

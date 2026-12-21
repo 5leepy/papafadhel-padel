@@ -23,9 +23,9 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-    if (pin.length < 4 || pin.length > 8) {
+    if (!/^\d{4}$/.test(pin)) {
       return NextResponse.json(
-        { error: "PIN harus 4–8 karakter." },
+        { error: "PIN sesi harus 4 digit angka." },
         { status: 400 }
       );
     }

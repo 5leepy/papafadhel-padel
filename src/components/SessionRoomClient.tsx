@@ -209,6 +209,7 @@ export function SessionRoomClient({
   );
 
   const refreshSeqRef = useRef(0);
+  const lastConfirmedMatchesRef = useRef<Match[]>(initialMatches);
   const scoreQueueRef = useRef(
     createScoreUpdateQueue(async ({ matchId, scoreA, scoreB }) => {
       await apiUpdateMatchScore({
@@ -238,7 +239,17 @@ export function SessionRoomClient({
         setSession(bundle.session);
         setAllPlayers(bundle.allPlayers);
         setSessionPlayers(bundle.sessionPlayers);
-        setMatches(bundle.matches);
+        lastConfirmedMatchesRef.current = bundle.matches;
+        setMatches((prev) =>
+          bundle.matches.map((serverMatch) => {
+            if (scoreQueueRef.current.hasPending(serverMatch.id)) {
+              return (
+                prev.find((local) => local.id === serverMatch.id) ?? serverMatch
+              );
+            }
+            return serverMatch;
+          })
+        );
       }
     } catch {
       // Silent background sync retry
@@ -565,7 +576,6 @@ export function SessionRoomClient({
     }
 
     const matchId = activeMatch.id;
-    const prevSnapshot = matches;
     setMatches((prev) =>
       prev.map((m) =>
         m.id === matchId ? { ...m, score_a: nextA, score_b: nextB } : m
@@ -578,8 +588,12 @@ export function SessionRoomClient({
         scoreA: nextA,
         scoreB: nextB,
       });
+      lastConfirmedMatchesRef.current = lastConfirmedMatchesRef.current.map(
+        (m) =>
+          m.id === matchId ? { ...m, score_a: nextA, score_b: nextB } : m
+      );
     } catch (err) {
-      setMatches(prevSnapshot);
+      setMatches(lastConfirmedMatchesRef.current);
       handleMutationError(err, "Gagal update skor");
       await refreshSession();
     }
@@ -2147,11 +2161,15 @@ export function SessionRoomClient({
         sessionId={session.id}
         sessionTitle={session.title}
         onReset={async (newPin) => {
-          await apiUnlockSession(session.id, newPin).catch(() => {});
           saveJustCreatedPin(session.id, newPin);
           setResetBannerPin(newPin);
           setDismissedPinBanner(false);
-          setIsUnlocked(true);
+          try {
+            await apiUnlockSession(session.id, newPin);
+            setIsUnlocked(true);
+          } catch {
+            setIsUnlocked(false);
+          }
         }}
       />
 

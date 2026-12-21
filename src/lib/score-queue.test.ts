@@ -44,4 +44,27 @@ describe("createScoreUpdateQueue", () => {
     ).rejects.toThrow("OFFLINE");
     expect(queue.hasPending("m1")).toBe(false);
   });
+
+  it("aborts queued follow-up taps when the in-flight request fails", async () => {
+    let attempts = 0;
+    let rejectFirst!: (err: Error) => void;
+
+    const queue = createScoreUpdateQueue(async () => {
+      attempts += 1;
+      if (attempts === 1) {
+        await new Promise<void>((_, reject) => {
+          rejectFirst = reject;
+        });
+      }
+    });
+
+    const p1 = queue.enqueue({ matchId: "m1", scoreA: 1, scoreB: 0 });
+    const p2 = queue.enqueue({ matchId: "m1", scoreA: 2, scoreB: 0 });
+
+    rejectFirst(new Error("OFFLINE"));
+    await expect(p1).rejects.toThrow("OFFLINE");
+    await expect(p2).rejects.toThrow("OFFLINE");
+    expect(attempts).toBe(1);
+    expect(queue.hasPending("m1")).toBe(false);
+  });
 });

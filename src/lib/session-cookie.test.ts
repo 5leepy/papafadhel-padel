@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   decryptAuthCookie,
   encryptAuthCookie,
+  getCookieSecret,
   pruneAuthPayload,
   type AuthCookiePayload,
 } from "./session-cookie";
@@ -52,5 +53,29 @@ describe("session-cookie", () => {
       valid: { pin: "2222", exp: now + 5000 },
     });
     expect(pruned.admin).toBeUndefined();
+  });
+
+  describe("getCookieSecret", () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it("fails closed in production when SESSION_COOKIE_SECRET is unset", () => {
+      vi.stubEnv("NODE_ENV", "production");
+      vi.stubEnv("SESSION_COOKIE_SECRET", "");
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "public-key-value");
+      expect(() => getCookieSecret()).toThrow(/SESSION_COOKIE_SECRET/);
+    });
+
+    it("returns SESSION_COOKIE_SECRET when configured in production", () => {
+      vi.stubEnv("NODE_ENV", "production");
+      vi.stubEnv(
+        "SESSION_COOKIE_SECRET",
+        "super-secret-production-key-32-chars-minimum"
+      );
+      expect(getCookieSecret()).toBe(
+        "super-secret-production-key-32-chars-minimum"
+      );
+    });
   });
 });

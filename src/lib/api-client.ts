@@ -21,7 +21,10 @@ async function postJson<T>(url: string, body?: unknown, method: "POST" | "DELETE
   } & T;
 
   if (!res.ok) {
-    if (res.status === 401 && data.code === "AUTH_REQUIRED") {
+    if (
+      res.status === 401 &&
+      (data.code === "AUTH_REQUIRED" || data.code === "ADMIN_AUTH_REQUIRED")
+    ) {
       throw new AuthRequiredError(
         data.error || "Sesi pencatat belum aktif. Masukkan PIN sesi."
       );

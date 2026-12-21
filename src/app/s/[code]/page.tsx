@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { fetchSessionBundleByCode } from "@/lib/supabase";
@@ -5,13 +6,17 @@ import { SessionRoomClient } from "@/components/SessionRoomClient";
 
 export const dynamic = "force-dynamic";
 
+const getCachedSessionBundle = cache((code: string) =>
+  fetchSessionBundleByCode(code)
+);
+
 export async function generateMetadata({
   params,
 }: {
   params: Promise<{ code: string }>;
 }): Promise<Metadata> {
   const { code } = await params;
-  const bundle = await fetchSessionBundleByCode(code);
+  const bundle = await getCachedSessionBundle(code);
   if (!bundle.session) {
     return {
       title: "Sesi Tidak Ditemukan — PAPAFADHEL",
@@ -35,7 +40,7 @@ export default async function SessionPage({
   params: Promise<{ code: string }>;
 }) {
   const { code } = await params;
-  const bundle = await fetchSessionBundleByCode(code);
+  const bundle = await getCachedSessionBundle(code);
 
   if (!bundle.session) {
     return (
