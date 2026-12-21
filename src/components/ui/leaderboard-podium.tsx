@@ -1,6 +1,7 @@
 "use client";
 
 import { Crown, Medal } from "lucide-react";
+import { getInitials } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export interface PodiumEntry {
@@ -16,15 +17,6 @@ export interface PodiumEntry {
 interface LeaderboardPodiumProps {
   entries: PodiumEntry[];
   className?: string;
-}
-
-function getInitials(name: string): string {
-  return name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((s) => s[0]?.toUpperCase() ?? "")
-    .join("");
 }
 
 export function LeaderboardPodium({

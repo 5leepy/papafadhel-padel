@@ -8,6 +8,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import NumberFlow from "@number-flow/react";
@@ -18,15 +19,12 @@ import {
   CheckCircle2,
   ChevronRight,
   ClipboardCopy,
-  Clock,
   Crown,
   Edit3,
-  Flag,
   HelpCircle,
   History,
   KeyRound,
   Lock,
-  LogOut,
   Maximize2,
   MoreHorizontal,
   PanelLeft,
@@ -49,11 +47,10 @@ import {
 } from "@/lib/americano";
 import { computeSessionStandings } from "@/lib/standings";
 import { fireMvpConfetti } from "@/lib/confetti";
-import { formatPlayerName } from "@/lib/format";
+import { formatPlayerName, getInitials } from "@/lib/format";
 import { getServeState, type TeamSide } from "@/lib/serve";
 import {
   computeMatchHighlights,
-  formatLockDeadline,
   getSessionLockState,
 } from "@/lib/session-lock";
 import { playVictoryChime } from "@/lib/sound";
@@ -76,26 +73,47 @@ import {
   apiUpdateMatchScore,
 } from "@/lib/api-client";
 import { createScoreUpdateQueue } from "@/lib/score-queue";
+import { applyMatchRealtimeEvent } from "@/lib/realtime-patch";
 import {
   clearJustCreatedPin,
   getJustCreatedPin,
   purgeLegacyLocalStoragePins,
   saveJustCreatedPin,
 } from "@/lib/pin-storage";
-import { AdminReopenModal } from "./AdminReopenModal";
-import { AdminResetPinModal } from "./AdminResetPinModal";
-import { DeleteSessionModal } from "./DeleteSessionModal";
-import { FullScreenScoreboard } from "./FullScreenScoreboard";
 import { ModalDialog } from "./ModalDialog";
-import { PlayerStatsModal } from "./PlayerStatsModal";
 import { QuickScoreModal } from "./QuickScoreModal";
 import { ScoringInfoModal } from "./ScoringInfoModal";
 import { SessionRecapHero } from "./SessionRecapHero";
-import { ShareSessionQrModal } from "./ShareSessionQrModal";
+import { PinUnlockSheet } from "./session/PinUnlockSheet";
+import { SessionSettingsSheet } from "./session/SessionSettingsSheet";
+import { SwapPlayersModal } from "./session/SwapPlayersModal";
 import { AnimatedBottomTabs } from "./ui/animated-tabs";
-import { InputOTP, InputOTPGroup, InputOTPSlot } from "./ui/input-otp";
 import { LeaderboardPodium } from "./ui/leaderboard-podium";
-import { ResponsiveSheet } from "./ui/responsive-sheet";
+
+const AdminReopenModal = dynamic(
+  () => import("./AdminReopenModal").then((m) => m.AdminReopenModal),
+  { ssr: false }
+);
+const AdminResetPinModal = dynamic(
+  () => import("./AdminResetPinModal").then((m) => m.AdminResetPinModal),
+  { ssr: false }
+);
+const DeleteSessionModal = dynamic(
+  () => import("./DeleteSessionModal").then((m) => m.DeleteSessionModal),
+  { ssr: false }
+);
+const FullScreenScoreboard = dynamic(
+  () => import("./FullScreenScoreboard").then((m) => m.FullScreenScoreboard),
+  { ssr: false }
+);
+const PlayerStatsModal = dynamic(
+  () => import("./PlayerStatsModal").then((m) => m.PlayerStatsModal),
+  { ssr: false }
+);
+const ShareSessionQrModal = dynamic(
+  () => import("./ShareSessionQrModal").then((m) => m.ShareSessionQrModal),
+  { ssr: false }
+);
 import type {
   Match,
   Player,
@@ -114,15 +132,6 @@ interface SessionRoomClientProps {
 const subscribeNoop = () => () => {};
 
 type TabKey = "court" | "standings" | "players" | "history";
-
-function getInitials(name: string): string {
-  return name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() ?? "")
-    .join("");
-}
 
 export function SessionRoomClient({
   initialSession,
@@ -261,9 +270,15 @@ export function SessionRoomClient({
           table: "matches",
           filter: `session_id=eq.${session.id}`,
         },
-        () => {
+        (payload) => {
           if (!scoreQueueRef.current.hasAnyPending()) {
-            refreshSession();
+            setMatches((prev) =>
+              applyMatchRealtimeEvent(prev, {
+                eventType: payload.eventType,
+                new: payload.new as Partial<Match> | null,
+                old: payload.old as Partial<Match> | null,
+              })
+            );
           }
         }
       )
@@ -2008,184 +2023,46 @@ export function SessionRoomClient({
       )}
 
       {/* Session Settings Menu Sheet (Hidden Admin & Session Controls) */}
-      <ResponsiveSheet
+      <SessionSettingsSheet
         open={settingsModalOpen}
         onClose={() => setSettingsModalOpen(false)}
-        title="Pengaturan Sesi"
-        subtitle={`Kode sesi: /${session.code}`}
-      >
-        <div className="space-y-2.5">
-          <button
-            type="button"
-            onClick={() => {
-              setSettingsModalOpen(false);
-              setShareQrOpen(true);
-            }}
-            className="flex w-full items-center justify-between rounded-xl border border-white/[0.08] bg-[#070B14] px-4 py-3 text-left text-sm font-bold text-white transition hover:border-white/20"
-          >
-            <span className="flex items-center gap-2.5">
-              <QrCode className="h-4 w-4 text-[#38BDF8]" />
-              Bagikan Link & QR Sesi
-            </span>
-          </button>
-
-          {lockState.inGracePeriod && (
-            <div className="flex items-center gap-2 rounded-xl border border-amber-400/20 bg-amber-400/[0.07] px-3.5 py-2.5 text-xs text-amber-200">
-              <Clock className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-              <span>
-                Masa koreksi H+1{" "}
-                {lockState.lockDeadline
-                  ? `s/d ${formatLockDeadline(lockState.lockDeadline)}`
-                  : "aktif"}
-                . Setelahnya sesi terkunci otomatis.
-              </span>
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={() => {
-              setSettingsModalOpen(false);
-              setScoringInfoOpen(true);
-            }}
-            className="flex w-full items-center justify-between rounded-xl border border-white/[0.08] bg-[#070B14] px-4 py-3 text-left text-sm font-bold text-[#CBD5E1] transition hover:border-white/20 hover:text-white"
-          >
-            <span className="flex items-center gap-2.5">
-              <HelpCircle className="h-4 w-4 text-[#D4FF00]" />
-              Cara Hitung Poin
-            </span>
-          </button>
-
-          {canEdit && !lockState.isLocked && (
-            <button
-              type="button"
-              onClick={async () => {
-                await apiLockSession(session.id).catch(() => {});
-                clearJustCreatedPin(session.id);
-                setResetBannerPin(null);
-                setIsUnlocked(false);
-                setSettingsModalOpen(false);
-                showToast("Kembali ke Mode Nonton");
-              }}
-              className="flex w-full items-center justify-between rounded-xl border border-white/[0.08] bg-[#070B14] px-4 py-3 text-left text-sm font-bold text-[#CBD5E1] transition hover:border-white/20 hover:text-white"
-            >
-              <span className="flex items-center gap-2.5">
-                <LogOut className="h-4 w-4 text-[#8B9BB4]" />
-                Kunci Akses Pencatat (Mode Nonton)
-              </span>
-            </button>
-          )}
-
-          {!lockState.isLocked && (
-            <button
-              type="button"
-              onClick={() => {
-                setSettingsModalOpen(false);
-                if (!requirePin()) return;
-                if (session.status === "active") {
-                  setEndSessionModalOpen(true);
-                } else {
-                  handleToggleSessionStatus();
-                }
-              }}
-              className="flex w-full items-center justify-between rounded-xl border border-white/[0.08] bg-[#070B14] px-4 py-3 text-left text-sm font-bold text-amber-300 transition hover:border-amber-400/30"
-            >
-              <span className="flex items-center gap-2.5">
-                <Flag className="h-4 w-4" />
-                {session.status === "active"
-                  ? "Akhiri Sesi & Catat MVP"
-                  : "Buka Kembali Sesi (PIN Sesi)"}
-              </span>
-            </button>
-          )}
-
-          {/* Subtle Admin Danger Zone */}
-          <div className="space-y-2 border-t border-white/[0.06] pt-3">
-            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
-              Admin
-            </p>
-            {lockState.isLocked && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSettingsModalOpen(false);
-                  setAdminReopenModalOpen(true);
-                }}
-                className="flex w-full items-center gap-2.5 rounded-xl border border-amber-400/25 bg-amber-400/[0.07] px-4 py-3 text-left text-xs font-bold text-amber-300 transition hover:border-amber-400/45 hover:bg-amber-400/15"
-              >
-                <Unlock className="h-4 w-4" />
-                Buka Paksa Sesi (Master PIN)
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setSettingsModalOpen(false);
-                setAdminResetPinOpen(true);
-              }}
-              className="flex w-full items-center gap-2.5 rounded-xl border border-white/10 bg-[#070B14] px-4 py-3 text-left text-xs font-bold text-[#CBD5E1] transition hover:border-[#D4FF00]/40 hover:text-white"
-            >
-              <KeyRound className="h-4 w-4 text-[#D4FF00]" />
-              Reset PIN Sesi (Master PIN)
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSettingsModalOpen(false);
-                setDeleteSessionModalOpen(true);
-              }}
-              className="flex w-full items-center gap-2.5 rounded-xl border border-rose-500/20 bg-rose-500/[0.06] px-4 py-3 text-left text-xs font-bold text-rose-300 transition hover:border-rose-500/40 hover:bg-rose-500/15"
-            >
-              <Trash2 className="h-4 w-4" />
-              Hapus Sesi Permanen (Master PIN)
-            </button>
-          </div>
-        </div>
-      </ResponsiveSheet>
+        session={session}
+        lockState={lockState}
+        canEdit={canEdit}
+        onOpenShareQr={() => setShareQrOpen(true)}
+        onOpenScoringInfo={() => setScoringInfoOpen(true)}
+        onLockScorer={async () => {
+          await apiLockSession(session.id).catch(() => {});
+          clearJustCreatedPin(session.id);
+          setResetBannerPin(null);
+          setIsUnlocked(false);
+          setSettingsModalOpen(false);
+          showToast("Kembali ke Mode Nonton");
+        }}
+        onToggleSessionStatusAction={() => {
+          setSettingsModalOpen(false);
+          if (!requirePin()) return;
+          if (session.status === "active") {
+            setEndSessionModalOpen(true);
+          } else {
+            handleToggleSessionStatus();
+          }
+        }}
+        onOpenAdminReopen={() => setAdminReopenModalOpen(true)}
+        onOpenAdminResetPin={() => setAdminResetPinOpen(true)}
+        onOpenDeleteSession={() => setDeleteSessionModalOpen(true)}
+      />
 
       {/* PIN Unlock Sheet */}
-      <ResponsiveSheet
+      <PinUnlockSheet
         open={pinModalOpen}
         onClose={() => setPinModalOpen(false)}
-        title="Buka Mode Pencatat"
-        subtitle="Masukkan PIN 4 digit sesi ini untuk ikut catat skor"
-      >
-        <form onSubmit={handleUnlockSubmit} className="space-y-4">
-          <div className="flex flex-col items-center gap-2.5 py-1">
-            <label className="flex items-center gap-1.5 text-xs font-semibold text-[#CBD5E1]">
-              <KeyRound className="h-3.5 w-3.5 text-[#D4FF00]" />
-              PIN Sesi (4 Digit)
-            </label>
-            <InputOTP
-              maxLength={4}
-              value={pinInput}
-              onChange={(val) => setPinInput(val)}
-              autoFocus
-            >
-              <InputOTPGroup>
-                <InputOTPSlot index={0} masked />
-                <InputOTPSlot index={1} masked />
-                <InputOTPSlot index={2} masked />
-                <InputOTPSlot index={3} masked />
-              </InputOTPGroup>
-            </InputOTP>
-          </div>
-
-          {pinError && (
-            <p className="rounded-xl bg-rose-500/15 px-3 py-2 text-xs font-semibold text-rose-300">
-              {pinError}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={verifyingPin || pinInput.length < 4}
-            className="w-full rounded-xl bg-[#D4FF00] py-3.5 text-sm font-black uppercase tracking-wider text-[#070B14] transition active:scale-[0.98] disabled:opacity-50"
-          >
-            {verifyingPin ? "Memeriksa..." : "Buka Akses"}
-          </button>
-        </form>
-      </ResponsiveSheet>
+        pinInput={pinInput}
+        onPinInputChange={setPinInput}
+        pinError={pinError}
+        verifyingPin={verifyingPin}
+        onSubmit={handleUnlockSubmit}
+      />
 
       {/* End Session Confirmation Modal */}
       <ModalDialog
@@ -2249,7 +2126,6 @@ export function SessionRoomClient({
         open={scoringInfoOpen}
         onClose={() => setScoringInfoOpen(false)}
         targetPoints={session.target_points}
-        minMatchesForMvp={minMatchesForMvp}
       />
 
       {/* Session-Scoped Player Profile Stats Modal */}
@@ -2303,107 +2179,5 @@ export function SessionRoomClient({
         }}
       />
     </div>
-  );
-}
-
-function SwapPlayersModal({
-  open,
-  onClose,
-  activePlayers,
-  getPlayerName,
-  initialTeamA,
-  initialTeamB,
-  onSave,
-}: {
-  open: boolean;
-  onClose: () => void;
-  activePlayers: SessionPlayer[];
-  getPlayerName: (id: string) => string;
-  initialTeamA: [string, string];
-  initialTeamB: [string, string];
-  onSave: (
-    teamA: [string, string],
-    teamB: [string, string]
-  ) => Promise<boolean | void>;
-}) {
-  const [slots, setSlots] = useState<[string, string, string, string]>([
-    initialTeamA[0],
-    initialTeamA[1],
-    initialTeamB[0],
-    initialTeamB[1],
-  ]);
-  const [saving, setSaving] = useState(false);
-
-  const hasDuplicates = new Set(slots).size !== 4;
-
-  const handleConfirm = async () => {
-    if (hasDuplicates) return;
-    setSaving(true);
-    try {
-      const result = await onSave([slots[0], slots[1]], [slots[2], slots[3]]);
-      if (result !== false) {
-        onClose();
-      }
-    } catch {
-      // Error already surfaced via toast; keep sheet open
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const labels = [
-    { idx: 0, label: "Tim A — Pemain 1", color: "text-[#38BDF8]" },
-    { idx: 1, label: "Tim A — Pemain 2", color: "text-[#38BDF8]" },
-    { idx: 2, label: "Tim B — Pemain 1", color: "text-[#FB7185]" },
-    { idx: 3, label: "Tim B — Pemain 2", color: "text-[#FB7185]" },
-  ];
-
-  return (
-    <ResponsiveSheet
-      open={open}
-      onClose={onClose}
-      title="Tukar Pemain"
-      subtitle="Atur 4 pemain di lapangan secara manual"
-    >
-      <div className="space-y-3">
-        {labels.map(({ idx, label, color }) => (
-          <div key={idx}>
-            <label className={`mb-1 block text-xs font-bold ${color}`}>
-              {label}
-            </label>
-            <select
-              value={slots[idx]}
-              onChange={(e) => {
-                const next = [...slots] as [string, string, string, string];
-                next[idx] = e.target.value;
-                setSlots(next);
-              }}
-              className="w-full rounded-xl border border-white/10 bg-[#070B14] px-3 py-2.5 text-base font-semibold text-white focus:border-[#D4FF00] focus:outline-none sm:text-sm"
-            >
-              {activePlayers.map((sp) => (
-                <option key={sp.player_id} value={sp.player_id}>
-                  {getPlayerName(sp.player_id)}
-                </option>
-              ))}
-            </select>
-          </div>
-        ))}
-
-        {hasDuplicates && (
-          <p className="rounded-xl bg-rose-500/15 px-3 py-2 text-xs font-semibold text-rose-300">
-            4 posisi harus diisi oleh 4 pemain berbeda.
-          </p>
-        )}
-
-        <button
-          type="button"
-          disabled={hasDuplicates || saving}
-          onClick={handleConfirm}
-          className="mt-2 w-full rounded-xl bg-[#D4FF00] py-3 text-sm font-black uppercase tracking-wider text-[#070B14] disabled:opacity-40"
-        >
-          {saving ? "Menyimpan..." : "Simpan"}
-        </button>
-      </div>
-    </ResponsiveSheet>
   );
 }

@@ -1,6 +1,6 @@
 {
   "name": "papafadhel-padel",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@base-ui/react": "^1.10.0",
     "@number-flow/react": "^0.6.2",
     "@supabase/supabase-js": "^2.120.0",
     "canvas-confetti": "^1.9.4",
@@ -22,8 +23,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "sonner": "^2.0.8",
-    "tailwind-merge": "^3.7.3",
-    "vaul": "^1.1.2"
+    "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",

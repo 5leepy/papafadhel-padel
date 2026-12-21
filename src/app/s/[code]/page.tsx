@@ -1,8 +1,33 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { fetchSessionBundleByCode } from "@/lib/supabase";
 import { SessionRoomClient } from "@/components/SessionRoomClient";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ code: string }>;
+}): Promise<Metadata> {
+  const { code } = await params;
+  const bundle = await fetchSessionBundleByCode(code);
+  if (!bundle.session) {
+    return {
+      title: "Sesi Tidak Ditemukan — PAPAFADHEL",
+    };
+  }
+  const s = bundle.session;
+  const completedRounds = bundle.matches.filter(
+    (m) => m.status === "completed"
+  ).length;
+  const statusLabel = s.status === "completed" ? "Rekap Sesi" : "Live Scoreboard";
+
+  return {
+    title: `${s.title} — PAPAFADHEL`,
+    description: `${statusLabel} • Americano ${s.target_points} Poin • ${bundle.sessionPlayers.length} Pemain • ${completedRounds} Ronde`,
+  };
+}
 
 export default async function SessionPage({
   params,

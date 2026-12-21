@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatDateWib,
   formatPlayerName,
+  getInitials,
   mergePlayerNames,
 } from "./format";
 
@@ -53,5 +54,13 @@ describe("mergePlayerNames", () => {
   it("splits newline-separated names and ignores blank entries", () => {
     const result = mergePlayerNames([], "fadhel\n  \n  AJ  \n,");
     expect(result).toEqual(["Fadhel", "AJ"]);
+  });
+});
+
+describe("getInitials", () => {
+  it("returns up to 2 uppercase initials from multi-word names", () => {
+    expect(getInitials("Budi Santoso Pratama")).toBe("BS");
+    expect(getInitials("  fadhel  ")).toBe("F");
+    expect(getInitials("")).toBe("");
   });
 });

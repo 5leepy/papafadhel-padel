@@ -6,7 +6,6 @@ interface ScoringInfoModalProps {
   open: boolean;
   onClose: () => void;
   targetPoints?: number;
-  minMatchesForMvp?: number;
 }
 
 export function ScoringInfoModal({

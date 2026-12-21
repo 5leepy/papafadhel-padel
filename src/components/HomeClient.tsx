@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -18,7 +19,7 @@ import {
   Settings2,
 } from "lucide-react";
 import { getSessionLockState } from "@/lib/session-lock";
-import { formatDateWib, formatPlayerName } from "@/lib/format";
+import { formatDateWib, formatPlayerName, getInitials } from "@/lib/format";
 import { fetchPlayerHistory } from "@/lib/supabase";
 import { apiCreateSession } from "@/lib/api-client";
 import {
@@ -26,14 +27,21 @@ import {
   purgeLegacyLocalStoragePins,
   saveJustCreatedPin,
 } from "@/lib/pin-storage";
-import { ManageMembersModal } from "./ManageMembersModal";
-import { PlayerStatsModal } from "./PlayerStatsModal";
 import { PwaInstallBanner } from "./PwaInstallBanner";
 import { ScoringInfoModal } from "./ScoringInfoModal";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "./ui/input-otp";
 import { PlayerTagInput } from "./ui/player-tag-input";
 import { ResponsiveSheet } from "./ui/responsive-sheet";
 import pkg from "../../package.json";
+
+const ManageMembersModal = dynamic(
+  () => import("./ManageMembersModal").then((m) => m.ManageMembersModal),
+  { ssr: false }
+);
+const PlayerStatsModal = dynamic(
+  () => import("./PlayerStatsModal").then((m) => m.PlayerStatsModal),
+  { ssr: false }
+);
 import type {
   AllTimeStanding,
   Match,
@@ -53,15 +61,6 @@ interface HomeClientProps {
 function generateDefaultTitle(): string {
   const day = formatDateWib(new Date(), { weekday: "long" });
   return `Mabar ${day}`;
-}
-
-function getInitials(name: string): string {
-  return name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() ?? "")
-    .join("");
 }
 
 export function HomeClient({

@@ -1,0 +1,167 @@
+"use client";
+
+import {
+  Clock,
+  Flag,
+  HelpCircle,
+  KeyRound,
+  LogOut,
+  QrCode,
+  Trash2,
+  Unlock,
+} from "lucide-react";
+import { formatLockDeadline, type SessionLockState } from "@/lib/session-lock";
+import { ResponsiveSheet } from "../ui/responsive-sheet";
+import type { Session } from "@/lib/types";
+
+interface SessionSettingsSheetProps {
+  open: boolean;
+  onClose: () => void;
+  session: Session;
+  lockState: SessionLockState;
+  canEdit: boolean;
+  onOpenShareQr: () => void;
+  onOpenScoringInfo: () => void;
+  onLockScorer: () => Promise<void>;
+  onToggleSessionStatusAction: () => void;
+  onOpenAdminReopen: () => void;
+  onOpenAdminResetPin: () => void;
+  onOpenDeleteSession: () => void;
+}
+
+export function SessionSettingsSheet({
+  open,
+  onClose,
+  session,
+  lockState,
+  canEdit,
+  onOpenShareQr,
+  onOpenScoringInfo,
+  onLockScorer,
+  onToggleSessionStatusAction,
+  onOpenAdminReopen,
+  onOpenAdminResetPin,
+  onOpenDeleteSession,
+}: SessionSettingsSheetProps) {
+  return (
+    <ResponsiveSheet
+      open={open}
+      onClose={onClose}
+      title="Pengaturan Sesi"
+      subtitle={`Kode sesi: /${session.code}`}
+    >
+      <div className="space-y-2.5">
+        <button
+          type="button"
+          onClick={() => {
+            onClose();
+            onOpenShareQr();
+          }}
+          className="flex w-full items-center justify-between rounded-xl border border-white/[0.08] bg-[#070B14] px-4 py-3 text-left text-sm font-bold text-white transition hover:border-white/20"
+        >
+          <span className="flex items-center gap-2.5">
+            <QrCode className="h-4 w-4 text-[#38BDF8]" />
+            Bagikan Link & QR Sesi
+          </span>
+        </button>
+
+        {lockState.inGracePeriod && (
+          <div className="flex items-center gap-2 rounded-xl border border-amber-400/20 bg-amber-400/[0.07] px-3.5 py-2.5 text-xs text-amber-200">
+            <Clock className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+            <span>
+              Masa koreksi H+1{" "}
+              {lockState.lockDeadline
+                ? `s/d ${formatLockDeadline(lockState.lockDeadline)}`
+                : "aktif"}
+              . Setelahnya sesi terkunci otomatis.
+            </span>
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={() => {
+            onClose();
+            onOpenScoringInfo();
+          }}
+          className="flex w-full items-center justify-between rounded-xl border border-white/[0.08] bg-[#070B14] px-4 py-3 text-left text-sm font-bold text-[#CBD5E1] transition hover:border-white/20 hover:text-white"
+        >
+          <span className="flex items-center gap-2.5">
+            <HelpCircle className="h-4 w-4 text-[#D4FF00]" />
+            Cara Hitung Poin
+          </span>
+        </button>
+
+        {canEdit && !lockState.isLocked && (
+          <button
+            type="button"
+            onClick={onLockScorer}
+            className="flex w-full items-center justify-between rounded-xl border border-white/[0.08] bg-[#070B14] px-4 py-3 text-left text-sm font-bold text-[#CBD5E1] transition hover:border-white/20 hover:text-white"
+          >
+            <span className="flex items-center gap-2.5">
+              <LogOut className="h-4 w-4 text-[#8B9BB4]" />
+              Kunci Akses Pencatat (Mode Nonton)
+            </span>
+          </button>
+        )}
+
+        {!lockState.isLocked && (
+          <button
+            type="button"
+            onClick={onToggleSessionStatusAction}
+            className="flex w-full items-center justify-between rounded-xl border border-white/[0.08] bg-[#070B14] px-4 py-3 text-left text-sm font-bold text-amber-300 transition hover:border-amber-400/30"
+          >
+            <span className="flex items-center gap-2.5">
+              <Flag className="h-4 w-4" />
+              {session.status === "active"
+                ? "Akhiri Sesi & Catat MVP"
+                : "Buka Kembali Sesi (PIN Sesi)"}
+            </span>
+          </button>
+        )}
+
+        {/* Subtle Admin Danger Zone */}
+        <div className="space-y-2 border-t border-white/[0.06] pt-3">
+          <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
+            Admin
+          </p>
+          {lockState.isLocked && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenAdminReopen();
+              }}
+              className="flex w-full items-center gap-2.5 rounded-xl border border-amber-400/25 bg-amber-400/[0.07] px-4 py-3 text-left text-xs font-bold text-amber-300 transition hover:border-amber-400/45 hover:bg-amber-400/15"
+            >
+              <Unlock className="h-4 w-4" />
+              Buka Paksa Sesi (Master PIN)
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenAdminResetPin();
+            }}
+            className="flex w-full items-center gap-2.5 rounded-xl border border-white/10 bg-[#070B14] px-4 py-3 text-left text-xs font-bold text-[#CBD5E1] transition hover:border-[#D4FF00]/40 hover:text-white"
+          >
+            <KeyRound className="h-4 w-4 text-[#D4FF00]" />
+            Reset PIN Sesi (Master PIN)
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenDeleteSession();
+            }}
+            className="flex w-full items-center gap-2.5 rounded-xl border border-rose-500/20 bg-rose-500/[0.06] px-4 py-3 text-left text-xs font-bold text-rose-300 transition hover:border-rose-500/40 hover:bg-rose-500/15"
+          >
+            <Trash2 className="h-4 w-4" />
+            Hapus Sesi Permanen (Master PIN)
+          </button>
+        </div>
+      </div>
+    </ResponsiveSheet>
+  );
+}

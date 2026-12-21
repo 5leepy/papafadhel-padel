@@ -14,6 +14,7 @@ import {
   computePlayerProfileStats,
   type SessionTrendPoint,
 } from "@/lib/player-stats";
+import { getInitials } from "@/lib/format";
 import { ResponsiveSheet } from "./ui/responsive-sheet";
 import type { Match, Player, Session } from "@/lib/types";
 
@@ -26,15 +27,6 @@ interface PlayerStatsModalProps {
   sessions: Session[];
   scopeLabel: string;
   onSelectPlayer?: (playerId: string) => void;
-}
-
-function getInitials(name: string): string {
-  return name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() ?? "")
-    .join("");
 }
 
 function formatShortDate(iso: string): string {
