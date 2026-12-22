@@ -26,7 +26,6 @@ import { apiCreateSession } from "@/lib/api-client";
 import {
   generateSecurePin,
   purgeLegacyLocalStoragePins,
-  saveJustCreatedPin,
 } from "@/lib/pin-storage";
 import { PwaInstallBanner } from "./PwaInstallBanner";
 import { ScoringInfoModal } from "./ScoringInfoModal";
@@ -166,7 +165,6 @@ export function HomeClient({
         courtsCount: 1,
       });
 
-      saveJustCreatedPin(created.id, cleanPin);
       setCreateOpen(false);
       router.push(`/s/${created.code}`);
     } catch (err) {

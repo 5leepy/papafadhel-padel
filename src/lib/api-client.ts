@@ -46,15 +46,28 @@ export async function apiCreateSession(params: {
   return postJson<{ id: string; code: string }>("/api/sessions", params);
 }
 
-export async function apiCheckSessionAuth(sessionId: string): Promise<boolean> {
+export async function apiGetSessionAuth(
+  sessionId: string
+): Promise<{ unlocked: boolean; pin: string | null }> {
   const res = await fetch(`/api/sessions/${sessionId}/auth`, {
     method: "GET",
     credentials: "same-origin",
     cache: "no-store",
   });
-  if (!res.ok) return false;
-  const data = (await res.json().catch(() => ({}))) as { unlocked?: boolean };
-  return Boolean(data.unlocked);
+  if (!res.ok) return { unlocked: false, pin: null };
+  const data = (await res.json().catch(() => ({}))) as {
+    unlocked?: boolean;
+    pin?: string | null;
+  };
+  return {
+    unlocked: Boolean(data.unlocked),
+    pin: typeof data.pin === "string" ? data.pin : null,
+  };
+}
+
+export async function apiCheckSessionAuth(sessionId: string): Promise<boolean> {
+  const { unlocked } = await apiGetSessionAuth(sessionId);
+  return unlocked;
 }
 
 export async function apiUnlockSession(

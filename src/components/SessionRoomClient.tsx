@@ -6,7 +6,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -23,7 +22,6 @@ import {
   Edit3,
   HelpCircle,
   History,
-  KeyRound,
   Lock,
   Maximize2,
   MoreHorizontal,
@@ -62,9 +60,9 @@ import {
 import {
   AuthRequiredError,
   apiAddSessionPlayer,
-  apiCheckSessionAuth,
   apiCreateMatch,
   apiDeleteMatch,
+  apiGetSessionAuth,
   apiLockSession,
   apiSetSessionPlayerStatus,
   apiSetSessionStatus,
@@ -74,12 +72,7 @@ import {
 } from "@/lib/api-client";
 import { createScoreUpdateQueue } from "@/lib/score-queue";
 import { applyMatchRealtimeEvent } from "@/lib/realtime-patch";
-import {
-  clearJustCreatedPin,
-  getJustCreatedPin,
-  purgeLegacyLocalStoragePins,
-  saveJustCreatedPin,
-} from "@/lib/pin-storage";
+import { purgeLegacyLocalStoragePins } from "@/lib/pin-storage";
 import { ModalDialog } from "./ModalDialog";
 import { QuickScoreModal } from "./QuickScoreModal";
 import { ScoringInfoModal } from "./ScoringInfoModal";
@@ -130,8 +123,6 @@ interface SessionRoomClientProps {
   initialPlayerPriorAvg?: Record<string, number>;
 }
 
-const subscribeNoop = () => () => {};
-
 type TabKey = "court" | "standings" | "players" | "history";
 
 export function SessionRoomClient({
@@ -161,8 +152,7 @@ export function SessionRoomClient({
     }
   }, []);
   const [isUnlocked, setIsUnlocked] = useState(false);
-  const [dismissedPinBanner, setDismissedPinBanner] = useState(false);
-  const [resetBannerPin, setResetBannerPin] = useState<string | null>(null);
+  const [sessionPin, setSessionPin] = useState<string | null>(null);
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [pinInput, setPinInput] = useState("");
   const [pinError, setPinError] = useState<string | null>(null);
@@ -223,15 +213,6 @@ export function SessionRoomClient({
     })
   );
 
-  const justCreatedPinFromStorage = useSyncExternalStore(
-    subscribeNoop,
-    () => getJustCreatedPin(session.id),
-    () => null
-  );
-  const visibleHostPin = dismissedPinBanner
-    ? null
-    : resetBannerPin ?? justCreatedPinFromStorage;
-
   const refreshSession = useCallback(async () => {
     const seq = ++refreshSeqRef.current;
     try {
@@ -261,9 +242,12 @@ export function SessionRoomClient({
   useEffect(() => {
     purgeLegacyLocalStoragePins();
     let active = true;
-    apiCheckSessionAuth(session.id)
-      .then((unlocked) => {
-        if (active) setIsUnlocked(unlocked);
+    apiGetSessionAuth(session.id)
+      .then(({ unlocked, pin }) => {
+        if (active) {
+          setIsUnlocked(unlocked);
+          setSessionPin(pin);
+        }
       })
       .catch(() => {});
     return () => {
@@ -467,6 +451,7 @@ export function SessionRoomClient({
   const handleMutationError = (err: unknown, fallback: string) => {
     if (err instanceof AuthRequiredError) {
       setIsUnlocked(false);
+      setSessionPin(null);
       setPinError(err.message);
       setPinModalOpen(true);
       showToast(err.message, "error");
@@ -480,8 +465,10 @@ export function SessionRoomClient({
     setPinError(null);
     setVerifyingPin(true);
     try {
-      await apiUnlockSession(session.id, pinInput.trim());
+      const submittedPin = pinInput.trim();
+      await apiUnlockSession(session.id, submittedPin);
       setIsUnlocked(true);
+      setSessionPin(submittedPin);
       setPinInput("");
       setPinModalOpen(false);
       showToast("Mode Pencatat aktif");
@@ -935,48 +922,6 @@ export function SessionRoomClient({
 
       {/* Main Content */}
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 pt-5 landscape-wide:max-w-5xl landscape-compact:pt-3">
-        {visibleHostPin && !isCompleted && (
-          <div className="mb-4 flex items-center justify-between gap-2 rounded-2xl border border-[#D4FF00]/30 bg-[#D4FF00]/[0.08] px-3 py-2.5 sm:px-4 sm:py-3">
-            <div className="flex min-w-0 items-center gap-2 text-xs">
-              <KeyRound className="h-4 w-4 shrink-0 text-[#D4FF00]" />
-              <span className="truncate text-[#CBD5E1]">
-                <span className="hidden sm:inline">PIN Pencatat Sesi: </span>
-                <span className="sm:hidden">PIN Sesi: </span>
-                <strong className="font-mono text-sm tracking-[0.18em] text-[#D4FF00]">
-                  {visibleHostPin}
-                </strong>
-              </span>
-            </div>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(visibleHostPin);
-                    showToast("PIN Pencatat disalin");
-                  } catch {
-                    showToast("Gagal menyalin PIN", "error");
-                  }
-                }}
-                className="rounded-lg bg-[#D4FF00] px-2.5 py-1 text-[11px] font-black text-[#070B14] transition active:scale-95"
-              >
-                Salin
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  clearJustCreatedPin(session.id);
-                  setResetBannerPin(null);
-                  setDismissedPinBanner(true);
-                }}
-                className="rounded-lg border border-white/15 px-2.5 py-1 text-[11px] font-bold text-[#94A3B8] hover:text-white"
-              >
-                Tutup
-              </button>
-            </div>
-          </div>
-        )}
-
         {/* ================= TAB 1: COURT ================= */}
         {effectiveTab === "court" && (
           <div className="space-y-4 landscape-compact:space-y-2.5">
@@ -2112,13 +2057,13 @@ export function SessionRoomClient({
         session={session}
         lockState={lockState}
         canEdit={canEdit}
+        sessionPin={sessionPin}
         onOpenShareQr={() => setShareQrOpen(true)}
         onOpenScoringInfo={() => setScoringInfoOpen(true)}
         onLockScorer={async () => {
           await apiLockSession(session.id).catch(() => {});
-          clearJustCreatedPin(session.id);
-          setResetBannerPin(null);
           setIsUnlocked(false);
+          setSessionPin(null);
           setSettingsModalOpen(false);
           showToast("Kembali ke Mode Nonton");
         }}
@@ -2230,14 +2175,13 @@ export function SessionRoomClient({
         sessionId={session.id}
         sessionTitle={session.title}
         onReset={async (newPin) => {
-          saveJustCreatedPin(session.id, newPin);
-          setResetBannerPin(newPin);
-          setDismissedPinBanner(false);
           try {
             await apiUnlockSession(session.id, newPin);
             setIsUnlocked(true);
+            setSessionPin(newPin);
           } catch {
             setIsUnlocked(false);
+            setSessionPin(null);
           }
         }}
       />

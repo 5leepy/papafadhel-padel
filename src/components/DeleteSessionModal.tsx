@@ -4,7 +4,6 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Eye, EyeOff, KeyRound, ShieldAlert, Trash2 } from "lucide-react";
 import { apiDeleteSession, apiUpdateAdminPin } from "@/lib/api-client";
-import { clearJustCreatedPin } from "@/lib/pin-storage";
 import { ModalDialog } from "./ModalDialog";
 
 interface DeleteSessionModalProps {
@@ -49,7 +48,6 @@ export function DeleteSessionModal({
     setDeleting(true);
     try {
       await apiDeleteSession(sessionId, adminPin.trim());
-      clearJustCreatedPin(sessionId);
       toast.success("Sesi dihapus permanen");
       resetAndClose();
       onDeleted();

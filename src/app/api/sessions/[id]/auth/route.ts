@@ -13,7 +13,17 @@ export async function GET(
 ) {
   const { id } = await context.params;
   const pin = await getSessionPinFromCookie(id);
-  return NextResponse.json({ unlocked: Boolean(pin) });
+  if (!pin) {
+    return NextResponse.json({ unlocked: false, pin: null });
+  }
+
+  const valid = await rpcVerifySessionPin(id, pin);
+  if (!valid) {
+    await revokeSessionCookie(id);
+    return NextResponse.json({ unlocked: false, pin: null });
+  }
+
+  return NextResponse.json({ unlocked: true, pin });
 }
 
 export async function POST(
