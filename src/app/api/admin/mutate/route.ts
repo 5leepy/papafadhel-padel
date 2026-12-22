@@ -81,7 +81,8 @@ export async function POST(request: Request) {
         await rpcAdminReopenSession(body.sessionId, suppliedPin);
         break;
       case "admin_rename_session": {
-        const trimmedTitle = (body.newTitle ?? "").trim();
+        const trimmedTitle =
+          typeof body.newTitle === "string" ? body.newTitle.trim() : "";
         if (!trimmedTitle) {
           return NextResponse.json(
             { error: "Nama sesi tidak boleh kosong." },
@@ -100,18 +101,22 @@ export async function POST(request: Request) {
       case "admin_close_session":
         await rpcAdminCloseSession(body.sessionId, suppliedPin);
         break;
-      case "admin_reset_session_pin":
-        await rpcAdminResetSessionPin(body.sessionId, suppliedPin, body.newPin);
+      case "admin_reset_session_pin": {
+        const cleanPin = body.newPin.trim();
+        await rpcAdminResetSessionPin(body.sessionId, suppliedPin, cleanPin);
         if (await getSessionPinFromCookie(body.sessionId)) {
-          await grantSessionCookie(body.sessionId, body.newPin.trim());
+          await grantSessionCookie(body.sessionId, cleanPin);
         }
         break;
-      case "update_admin_pin":
-        await rpcUpdateAdminPin(suppliedPin, body.newPin);
+      }
+      case "update_admin_pin": {
+        const cleanPin = body.newPin.trim();
+        await rpcUpdateAdminPin(suppliedPin, cleanPin);
         if (cookiePin) {
-          await grantAdminCookie(body.newPin.trim());
+          await grantAdminCookie(cleanPin);
         }
         break;
+      }
       case "rename_or_merge_player": {
         const result = await rpcRenameOrMergePlayer({
           playerId: body.playerId,
@@ -139,7 +144,10 @@ export async function POST(request: Request) {
     if (message.includes("Master PIN Admin salah")) {
       pinRateLimiter.recordFailure(limitKey);
       await revokeAdminCookie();
-      return NextResponse.json({ error: message }, { status: 401 });
+      return NextResponse.json(
+        { error: message, code: "ADMIN_AUTH_REQUIRED" },
+        { status: 401 }
+      );
     }
     const status = message.includes("Terlalu banyak") ? 429 : 400;
     return NextResponse.json({ error: message }, { status });

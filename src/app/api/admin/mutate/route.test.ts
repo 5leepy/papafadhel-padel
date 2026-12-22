@@ -168,7 +168,7 @@ describe("POST /api/admin/mutate", () => {
     expect(rpcAdminResetSessionPinMock).toHaveBeenCalledWith(
       "sess-1",
       "9999",
-      " 5678 "
+      "5678"
     );
     expect(getSessionPinFromCookieMock).toHaveBeenCalledWith("sess-1");
     expect(grantSessionCookieMock).toHaveBeenCalledWith("sess-1", "5678");
@@ -205,7 +205,28 @@ describe("POST /api/admin/mutate", () => {
 
     expect(res.status).toBe(200);
     await expect(res.json()).resolves.toEqual({ ok: true });
-    expect(rpcUpdateAdminPinMock).toHaveBeenCalledWith("9999", " 7788 ");
+    expect(rpcUpdateAdminPinMock).toHaveBeenCalledWith("9999", "7788");
     expect(grantAdminCookieMock).toHaveBeenCalledWith("7788");
+  });
+
+  it("returns 401 with ADMIN_AUTH_REQUIRED and revokes cookie when Master PIN is wrong", async () => {
+    rpcAdminCloseSessionMock.mockRejectedValue(
+      new Error("Master PIN Admin salah.")
+    );
+    revokeAdminCookieMock.mockResolvedValue(undefined);
+
+    const res = await POST(
+      makeRequest({
+        action: "admin_close_session",
+        sessionId: "sess-1",
+      })
+    );
+
+    expect(res.status).toBe(401);
+    await expect(res.json()).resolves.toEqual({
+      error: "Master PIN Admin salah.",
+      code: "ADMIN_AUTH_REQUIRED",
+    });
+    expect(revokeAdminCookieMock).toHaveBeenCalledTimes(1);
   });
 });

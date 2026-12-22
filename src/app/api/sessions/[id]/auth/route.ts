@@ -23,7 +23,10 @@ export async function GET(
     return NextResponse.json({ unlocked: false, pin: null });
   }
 
-  return NextResponse.json({ unlocked: true, pin });
+  return NextResponse.json(
+    { unlocked: true, pin },
+    { headers: { "Cache-Control": "no-store" } }
+  );
 }
 
 export async function POST(

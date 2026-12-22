@@ -329,8 +329,8 @@ export function AdminPanelModal({
     setErrorMsg(null);
 
     const trimmedNew = newAdminPin.trim();
-    if (trimmedNew.length < 4) {
-      setErrorMsg("Master PIN minimal 4 karakter.");
+    if (trimmedNew.length < 4 || trimmedNew.length > 8) {
+      setErrorMsg("Master PIN harus 4–8 karakter.");
       return;
     }
     if (trimmedNew !== confirmAdminPin.trim()) {
