@@ -34,8 +34,8 @@ import { PlayerTagInput } from "./ui/player-tag-input";
 import { ResponsiveSheet } from "./ui/responsive-sheet";
 import pkg from "../../package.json";
 
-const ManageMembersModal = dynamic(
-  () => import("./ManageMembersModal").then((m) => m.ManageMembersModal),
+const AdminPanelModal = dynamic(
+  () => import("./AdminPanelModal").then((m) => m.AdminPanelModal),
   { ssr: false }
 );
 const PlayerStatsModal = dynamic(
@@ -67,7 +67,7 @@ export function HomeClient({
 }: HomeClientProps) {
   const router = useRouter();
   const [createOpen, setCreateOpen] = useState(false);
-  const [manageMembersOpen, setManageMembersOpen] = useState(false);
+  const [adminPanelOpen, setAdminPanelOpen] = useState(false);
   const [scoringInfoOpen, setScoringInfoOpen] = useState(false);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const [playerHistory, setPlayerHistory] = useState<{
@@ -196,9 +196,9 @@ export function HomeClient({
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
-              onClick={() => setManageMembersOpen(true)}
-              aria-label="Kelola Member (Admin)"
-              title="Kelola Member (Admin)"
+              onClick={() => setAdminPanelOpen(true)}
+              aria-label="Admin Panel (Master PIN)"
+              title="Admin Panel (Master PIN)"
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/10 bg-[#0F1624] text-[#8B9BB4] transition hover:border-white/25 hover:text-white sm:h-11 sm:w-11"
             >
               <Settings2 className="h-4 w-4" />
@@ -493,12 +493,13 @@ export function HomeClient({
           PAPAFADHEL • v{pkg.version.split(".").slice(0, 2).join(".")}
         </footer>
 
-        {/* Admin Member Management Modal */}
-        <ManageMembersModal
-          open={manageMembersOpen}
-          onClose={() => setManageMembersOpen(false)}
+        {/* Admin Panel Modal */}
+        <AdminPanelModal
+          open={adminPanelOpen}
+          onClose={() => setAdminPanelOpen(false)}
           players={initialPlayers}
           playerMatchCounts={initialPlayerMatchCounts}
+          sessions={initialSessions}
           onUpdated={() => {
             router.refresh();
           }}
