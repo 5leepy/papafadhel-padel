@@ -19,6 +19,7 @@ import {
   Settings2,
 } from "lucide-react";
 import { getSessionLockState } from "@/lib/session-lock";
+import { generateCreativeSessionTitle } from "@/lib/session-titles";
 import { formatDateWib, formatPlayerName, getInitials } from "@/lib/format";
 import { fetchPlayerHistory } from "@/lib/supabase";
 import { apiCreateSession } from "@/lib/api-client";
@@ -58,11 +59,6 @@ interface HomeClientProps {
   initialPlayerMatchCounts: Record<string, number>;
 }
 
-function generateDefaultTitle(): string {
-  const day = formatDateWib(new Date(), { weekday: "long" });
-  return `Mabar ${day}`;
-}
-
 export function HomeClient({
   initialSessions,
   initialPlayers,
@@ -83,7 +79,7 @@ export function HomeClient({
   const [showAllArchives, setShowAllArchives] = useState(false);
 
   // Create session form state
-  const [title, setTitle] = useState(generateDefaultTitle);
+  const [title, setTitle] = useState(() => generateCreativeSessionTitle());
   const [pin, setPin] = useState("");
   const [targetPoints, setTargetPoints] = useState(21);
   const [selectedNames, setSelectedNames] = useState<string[]>([]);
@@ -115,7 +111,7 @@ export function HomeClient({
 
   const openCreateSheet = () => {
     setErrorMsg(null);
-    setTitle(generateDefaultTitle());
+    setTitle(generateCreativeSessionTitle());
     setPin(generateSecurePin());
     setCreateOpen(true);
   };
@@ -162,7 +158,7 @@ export function HomeClient({
     try {
       const cleanPin = pin.trim();
       const created = await apiCreateSession({
-        title: title.trim() || generateDefaultTitle(),
+        title: title.trim() || generateCreativeSessionTitle(),
         pin: cleanPin,
         playerNames: finalNames,
         mode: "americano",
@@ -556,15 +552,30 @@ export function HomeClient({
                   >
                     Nama Sesi
                   </label>
-                  <input
-                    id="session-title"
-                    type="text"
-                    required
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    placeholder="Mabar Jumat Malam"
-                    className="w-full rounded-xl border border-white/10 bg-[#070B14] px-3.5 py-2.5 text-base text-white placeholder-[#64748B] focus:border-[#D4FF00] focus:outline-none sm:text-sm"
-                  />
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="session-title"
+                      type="text"
+                      required
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      placeholder="Mabar Jumat Malam"
+                      className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#070B14] px-3.5 py-2.5 text-base text-white placeholder-[#64748B] focus:border-[#D4FF00] focus:outline-none sm:text-sm"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setTitle((prev) =>
+                          generateCreativeSessionTitle({ previousTitle: prev })
+                        )
+                      }
+                      title="Acak nama sesi"
+                      aria-label="Acak nama sesi"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#162033] text-[#8B9BB4] hover:text-white"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2">
