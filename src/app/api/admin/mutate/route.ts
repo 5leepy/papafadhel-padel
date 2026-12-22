@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import {
+  rpcAdminCloseSession,
+  rpcAdminRenameSession,
   rpcAdminReopenSession,
   rpcAdminResetSessionPin,
   rpcDeleteSession,
@@ -10,13 +12,22 @@ import {
 import { getClientIp, pinRateLimiter } from "@/lib/rate-limit";
 import {
   getAdminPinFromCookie,
+  getSessionPinFromCookie,
   grantAdminCookie,
+  grantSessionCookie,
   revokeAdminCookie,
 } from "@/lib/server-auth";
 
 type AdminMutationBody =
   | { action: "delete_session"; sessionId: string; adminPin?: string }
   | { action: "admin_reopen_session"; sessionId: string; adminPin?: string }
+  | {
+      action: "admin_rename_session";
+      sessionId: string;
+      newTitle: string;
+      adminPin?: string;
+    }
+  | { action: "admin_close_session"; sessionId: string; adminPin?: string }
   | {
       action: "admin_reset_session_pin";
       sessionId: string;
@@ -69,8 +80,31 @@ export async function POST(request: Request) {
       case "admin_reopen_session":
         await rpcAdminReopenSession(body.sessionId, suppliedPin);
         break;
+      case "admin_rename_session": {
+        const trimmedTitle = (body.newTitle ?? "").trim();
+        if (!trimmedTitle) {
+          return NextResponse.json(
+            { error: "Nama sesi tidak boleh kosong." },
+            { status: 400 }
+          );
+        }
+        if (trimmedTitle.length > 80) {
+          return NextResponse.json(
+            { error: "Nama sesi maksimal 80 karakter." },
+            { status: 400 }
+          );
+        }
+        await rpcAdminRenameSession(body.sessionId, suppliedPin, trimmedTitle);
+        break;
+      }
+      case "admin_close_session":
+        await rpcAdminCloseSession(body.sessionId, suppliedPin);
+        break;
       case "admin_reset_session_pin":
         await rpcAdminResetSessionPin(body.sessionId, suppliedPin, body.newPin);
+        if (await getSessionPinFromCookie(body.sessionId)) {
+          await grantSessionCookie(body.sessionId, body.newPin.trim());
+        }
         break;
       case "update_admin_pin":
         await rpcUpdateAdminPin(suppliedPin, body.newPin);

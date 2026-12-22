@@ -14,6 +14,8 @@ describe("mapRpcError", () => {
     expect(mapRpcError("SESSION_LOCKED")).toContain("terkunci");
     expect(mapRpcError("TOO_MANY_ATTEMPTS")).toContain("Terlalu banyak");
     expect(mapRpcError("ACTIVE_MATCH_EXISTS")).toContain("Ronde aktif");
+    expect(mapRpcError("TITLE_REQUIRED")).toBe("Nama sesi tidak boleh kosong.");
+    expect(mapRpcError("TITLE_TOO_LONG")).toBe("Nama sesi maksimal 80 karakter.");
   });
 
   it("returns generic fallback when message is undefined", () => {

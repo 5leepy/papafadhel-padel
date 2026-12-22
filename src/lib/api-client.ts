@@ -220,6 +220,30 @@ export async function apiAdminReopenSession(
   });
 }
 
+export async function apiAdminRenameSession(
+  sessionId: string,
+  newTitle: string,
+  adminPin?: string
+): Promise<void> {
+  await postJson("/api/admin/mutate", {
+    action: "admin_rename_session",
+    sessionId,
+    newTitle,
+    adminPin,
+  });
+}
+
+export async function apiAdminCloseSession(
+  sessionId: string,
+  adminPin?: string
+): Promise<void> {
+  await postJson("/api/admin/mutate", {
+    action: "admin_close_session",
+    sessionId,
+    adminPin,
+  });
+}
+
 export async function apiAdminResetSessionPin(
   sessionId: string,
   newPin: string,
