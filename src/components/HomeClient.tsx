@@ -19,13 +19,13 @@ import {
   Settings2,
 } from "lucide-react";
 import { getSessionLockState } from "@/lib/session-lock";
+import { generateCreativeSessionTitle } from "@/lib/session-titles";
 import { formatDateWib, formatPlayerName, getInitials } from "@/lib/format";
 import { fetchPlayerHistory } from "@/lib/supabase";
 import { apiCreateSession } from "@/lib/api-client";
 import {
   generateSecurePin,
   purgeLegacyLocalStoragePins,
-  saveJustCreatedPin,
 } from "@/lib/pin-storage";
 import { PwaInstallBanner } from "./PwaInstallBanner";
 import { ScoringInfoModal } from "./ScoringInfoModal";
@@ -34,8 +34,8 @@ import { PlayerTagInput } from "./ui/player-tag-input";
 import { ResponsiveSheet } from "./ui/responsive-sheet";
 import pkg from "../../package.json";
 
-const ManageMembersModal = dynamic(
-  () => import("./ManageMembersModal").then((m) => m.ManageMembersModal),
+const AdminPanelModal = dynamic(
+  () => import("./AdminPanelModal").then((m) => m.AdminPanelModal),
   { ssr: false }
 );
 const PlayerStatsModal = dynamic(
@@ -58,11 +58,6 @@ interface HomeClientProps {
   initialPlayerMatchCounts: Record<string, number>;
 }
 
-function generateDefaultTitle(): string {
-  const day = formatDateWib(new Date(), { weekday: "long" });
-  return `Mabar ${day}`;
-}
-
 export function HomeClient({
   initialSessions,
   initialPlayers,
@@ -72,7 +67,7 @@ export function HomeClient({
 }: HomeClientProps) {
   const router = useRouter();
   const [createOpen, setCreateOpen] = useState(false);
-  const [manageMembersOpen, setManageMembersOpen] = useState(false);
+  const [adminPanelOpen, setAdminPanelOpen] = useState(false);
   const [scoringInfoOpen, setScoringInfoOpen] = useState(false);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const [playerHistory, setPlayerHistory] = useState<{
@@ -83,7 +78,7 @@ export function HomeClient({
   const [showAllArchives, setShowAllArchives] = useState(false);
 
   // Create session form state
-  const [title, setTitle] = useState(generateDefaultTitle);
+  const [title, setTitle] = useState(() => generateCreativeSessionTitle());
   const [pin, setPin] = useState("");
   const [targetPoints, setTargetPoints] = useState(21);
   const [selectedNames, setSelectedNames] = useState<string[]>([]);
@@ -115,7 +110,7 @@ export function HomeClient({
 
   const openCreateSheet = () => {
     setErrorMsg(null);
-    setTitle(generateDefaultTitle());
+    setTitle(generateCreativeSessionTitle());
     setPin(generateSecurePin());
     setCreateOpen(true);
   };
@@ -162,7 +157,7 @@ export function HomeClient({
     try {
       const cleanPin = pin.trim();
       const created = await apiCreateSession({
-        title: title.trim() || generateDefaultTitle(),
+        title: title.trim() || generateCreativeSessionTitle(),
         pin: cleanPin,
         playerNames: finalNames,
         mode: "americano",
@@ -170,7 +165,6 @@ export function HomeClient({
         courtsCount: 1,
       });
 
-      saveJustCreatedPin(created.id, cleanPin);
       setCreateOpen(false);
       router.push(`/s/${created.code}`);
     } catch (err) {
@@ -202,9 +196,9 @@ export function HomeClient({
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
-              onClick={() => setManageMembersOpen(true)}
-              aria-label="Kelola Member (Admin)"
-              title="Kelola Member (Admin)"
+              onClick={() => setAdminPanelOpen(true)}
+              aria-label="Admin Panel (Master PIN)"
+              title="Admin Panel (Master PIN)"
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/10 bg-[#0F1624] text-[#8B9BB4] transition hover:border-white/25 hover:text-white sm:h-11 sm:w-11"
             >
               <Settings2 className="h-4 w-4" />
@@ -499,12 +493,13 @@ export function HomeClient({
           PAPAFADHEL • v{pkg.version.split(".").slice(0, 2).join(".")}
         </footer>
 
-        {/* Admin Member Management Modal */}
-        <ManageMembersModal
-          open={manageMembersOpen}
-          onClose={() => setManageMembersOpen(false)}
+        {/* Admin Panel Modal */}
+        <AdminPanelModal
+          open={adminPanelOpen}
+          onClose={() => setAdminPanelOpen(false)}
           players={initialPlayers}
           playerMatchCounts={initialPlayerMatchCounts}
+          sessions={initialSessions}
           onUpdated={() => {
             router.refresh();
           }}
@@ -556,15 +551,30 @@ export function HomeClient({
                   >
                     Nama Sesi
                   </label>
-                  <input
-                    id="session-title"
-                    type="text"
-                    required
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    placeholder="Mabar Jumat Malam"
-                    className="w-full rounded-xl border border-white/10 bg-[#070B14] px-3.5 py-2.5 text-base text-white placeholder-[#64748B] focus:border-[#D4FF00] focus:outline-none sm:text-sm"
-                  />
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="session-title"
+                      type="text"
+                      required
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      placeholder="Mabar Jumat Malam"
+                      className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#070B14] px-3.5 py-2.5 text-base text-white placeholder-[#64748B] focus:border-[#D4FF00] focus:outline-none sm:text-sm"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setTitle((prev) =>
+                          generateCreativeSessionTitle({ previousTitle: prev })
+                        )
+                      }
+                      title="Acak nama sesi"
+                      aria-label="Acak nama sesi"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#162033] text-[#8B9BB4] hover:text-white"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2">

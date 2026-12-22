@@ -44,6 +44,7 @@ export function mapRpcError(message?: string): string {
   if (message.includes("INVALID_PIN")) return "PIN salah. Cek lagi PIN 4 digit sesi ini.";
   if (message.includes("PIN_LENGTH_INVALID")) return "PIN harus 4–8 karakter.";
   if (message.includes("TITLE_REQUIRED")) return "Nama sesi tidak boleh kosong.";
+  if (message.includes("TITLE_TOO_LONG")) return "Nama sesi maksimal 80 karakter.";
   if (message.includes("PLAYER_NAME_EMPTY")) return "Nama pemain tidak boleh kosong.";
   if (message.includes("INVALID_SCORE")) return "Skor tidak valid untuk target poin sesi ini.";
   if (message.includes("SESSION_LOCKED"))
@@ -449,6 +450,34 @@ export async function rpcAdminReopenSession(
 ): Promise<void> {
   const supabase = getSupabaseClient();
   const { error } = await supabase.rpc("admin_reopen_session", {
+    p_session_id: sessionId,
+    p_admin_pin: adminPin,
+  });
+
+  if (error) throw new Error(mapRpcError(error.message));
+}
+
+export async function rpcAdminRenameSession(
+  sessionId: string,
+  adminPin: string,
+  newTitle: string
+): Promise<void> {
+  const supabase = getSupabaseClient();
+  const { error } = await supabase.rpc("admin_rename_session", {
+    p_session_id: sessionId,
+    p_admin_pin: adminPin,
+    p_new_title: newTitle,
+  });
+
+  if (error) throw new Error(mapRpcError(error.message));
+}
+
+export async function rpcAdminCloseSession(
+  sessionId: string,
+  adminPin: string
+): Promise<void> {
+  const supabase = getSupabaseClient();
+  const { error } = await supabase.rpc("admin_close_session", {
     p_session_id: sessionId,
     p_admin_pin: adminPin,
   });

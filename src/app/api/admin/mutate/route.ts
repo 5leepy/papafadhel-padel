@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import {
+  rpcAdminCloseSession,
+  rpcAdminRenameSession,
   rpcAdminReopenSession,
   rpcAdminResetSessionPin,
   rpcDeleteSession,
@@ -10,13 +12,22 @@ import {
 import { getClientIp, pinRateLimiter } from "@/lib/rate-limit";
 import {
   getAdminPinFromCookie,
+  getSessionPinFromCookie,
   grantAdminCookie,
+  grantSessionCookie,
   revokeAdminCookie,
 } from "@/lib/server-auth";
 
 type AdminMutationBody =
   | { action: "delete_session"; sessionId: string; adminPin?: string }
   | { action: "admin_reopen_session"; sessionId: string; adminPin?: string }
+  | {
+      action: "admin_rename_session";
+      sessionId: string;
+      newTitle: string;
+      adminPin?: string;
+    }
+  | { action: "admin_close_session"; sessionId: string; adminPin?: string }
   | {
       action: "admin_reset_session_pin";
       sessionId: string;
@@ -69,15 +80,43 @@ export async function POST(request: Request) {
       case "admin_reopen_session":
         await rpcAdminReopenSession(body.sessionId, suppliedPin);
         break;
-      case "admin_reset_session_pin":
-        await rpcAdminResetSessionPin(body.sessionId, suppliedPin, body.newPin);
+      case "admin_rename_session": {
+        const trimmedTitle =
+          typeof body.newTitle === "string" ? body.newTitle.trim() : "";
+        if (!trimmedTitle) {
+          return NextResponse.json(
+            { error: "Nama sesi tidak boleh kosong." },
+            { status: 400 }
+          );
+        }
+        if (trimmedTitle.length > 80) {
+          return NextResponse.json(
+            { error: "Nama sesi maksimal 80 karakter." },
+            { status: 400 }
+          );
+        }
+        await rpcAdminRenameSession(body.sessionId, suppliedPin, trimmedTitle);
         break;
-      case "update_admin_pin":
-        await rpcUpdateAdminPin(suppliedPin, body.newPin);
-        if (cookiePin) {
-          await grantAdminCookie(body.newPin.trim());
+      }
+      case "admin_close_session":
+        await rpcAdminCloseSession(body.sessionId, suppliedPin);
+        break;
+      case "admin_reset_session_pin": {
+        const cleanPin = body.newPin.trim();
+        await rpcAdminResetSessionPin(body.sessionId, suppliedPin, cleanPin);
+        if (await getSessionPinFromCookie(body.sessionId)) {
+          await grantSessionCookie(body.sessionId, cleanPin);
         }
         break;
+      }
+      case "update_admin_pin": {
+        const cleanPin = body.newPin.trim();
+        await rpcUpdateAdminPin(suppliedPin, cleanPin);
+        if (cookiePin) {
+          await grantAdminCookie(cleanPin);
+        }
+        break;
+      }
       case "rename_or_merge_player": {
         const result = await rpcRenameOrMergePlayer({
           playerId: body.playerId,
@@ -105,7 +144,10 @@ export async function POST(request: Request) {
     if (message.includes("Master PIN Admin salah")) {
       pinRateLimiter.recordFailure(limitKey);
       await revokeAdminCookie();
-      return NextResponse.json({ error: message }, { status: 401 });
+      return NextResponse.json(
+        { error: message, code: "ADMIN_AUTH_REQUIRED" },
+        { status: 401 }
+      );
     }
     const status = message.includes("Terlalu banyak") ? 429 : 400;
     return NextResponse.json({ error: message }, { status });

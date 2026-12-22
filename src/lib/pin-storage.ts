@@ -1,5 +1,4 @@
 const LEGACY_PREFIX = "pf_padel_pin_";
-const JUST_CREATED_PREFIX = "pf_just_created_pin_";
 
 /**
  * Generates a cryptographically strong 4-digit PIN (1000..9999)
@@ -32,36 +31,5 @@ export function purgeLegacyLocalStoragePins(): void {
     }
   } catch {
     // Ignore storage access errors
-  }
-}
-
-/**
- * Temporarily stores the PIN in sessionStorage (tab-scoped only) right after
- * host creates a session so we can display a one-time "Copy PIN" banner.
- */
-export function saveJustCreatedPin(sessionId: string, pin: string): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.sessionStorage.setItem(`${JUST_CREATED_PREFIX}${sessionId}`, pin);
-  } catch {
-    // Ignore
-  }
-}
-
-export function getJustCreatedPin(sessionId: string): string | null {
-  if (typeof window === "undefined") return null;
-  try {
-    return window.sessionStorage.getItem(`${JUST_CREATED_PREFIX}${sessionId}`);
-  } catch {
-    return null;
-  }
-}
-
-export function clearJustCreatedPin(sessionId: string): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.sessionStorage.removeItem(`${JUST_CREATED_PREFIX}${sessionId}`);
-  } catch {
-    // Ignore
   }
 }
