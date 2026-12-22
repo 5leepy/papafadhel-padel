@@ -389,6 +389,10 @@ export function AdminPanelModal({
             <div className="relative">
               <input
                 type={showPin ? "text" : "password"}
+                inputMode="numeric"
+                pattern="[0-9]*"
+                autoComplete="current-password"
+                enterKeyHint="done"
                 autoFocus
                 required
                 value={adminPin}
@@ -837,6 +841,8 @@ export function AdminPanelModal({
                               type="text"
                               inputMode="numeric"
                               pattern="\d{4}"
+                              autoComplete="off"
+                              enterKeyHint="done"
                               maxLength={4}
                               autoFocus
                               value={sessionNewPin}
@@ -946,9 +952,14 @@ export function AdminPanelModal({
                   <div className="relative">
                     <input
                       type={showNewAdminPin ? "text" : "password"}
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      autoComplete="new-password"
+                      enterKeyHint="next"
+                      maxLength={8}
                       value={newAdminPin}
                       onChange={(e) => setNewAdminPin(e.target.value)}
-                      placeholder="Minimal 4 karakter"
+                      placeholder="4–8 digit angka"
                       className="w-full rounded-xl border border-white/10 bg-[#0F1624] py-2.5 pl-3.5 pr-10 font-mono text-sm text-white placeholder:text-xs placeholder:text-[#64748B] focus:border-[#D4FF00] focus:outline-none"
                     />
                     <button
@@ -974,6 +985,11 @@ export function AdminPanelModal({
                   </label>
                   <input
                     type={showNewAdminPin ? "text" : "password"}
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    autoComplete="new-password"
+                    enterKeyHint="done"
+                    maxLength={8}
                     value={confirmAdminPin}
                     onChange={(e) => setConfirmAdminPin(e.target.value)}
                     placeholder="Ulangi Master PIN baru"

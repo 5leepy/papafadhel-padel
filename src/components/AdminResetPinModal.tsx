@@ -84,6 +84,10 @@ export function AdminResetPinModal({
           <div className="relative">
             <input
               type={showAdminPin ? "text" : "password"}
+              inputMode="numeric"
+              pattern="[0-9]*"
+              autoComplete="current-password"
+              enterKeyHint="next"
               value={adminPin}
               onChange={(e) => setAdminPin(e.target.value)}
               placeholder="Masukkan Master PIN..."
@@ -114,6 +118,8 @@ export function AdminResetPinModal({
               type="text"
               inputMode="numeric"
               pattern="\d{4}"
+              autoComplete="off"
+              enterKeyHint="done"
               value={newPin}
               onChange={(e) =>
                 setNewPin(e.target.value.replace(/\D/g, "").slice(0, 4))

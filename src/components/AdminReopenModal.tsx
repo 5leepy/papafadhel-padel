@@ -84,6 +84,10 @@ export function AdminReopenModal({
           <div className="relative">
             <input
               type={showPin ? "text" : "password"}
+              inputMode="numeric"
+              pattern="[0-9]*"
+              autoComplete="current-password"
+              enterKeyHint="done"
               value={adminPin}
               onChange={(e) => setAdminPin(e.target.value)}
               placeholder="Masukkan Master PIN..."

@@ -588,6 +588,8 @@ export function HomeClient({
                         maxLength={4}
                         value={pin}
                         onChange={(val) => setPin(val)}
+                        autoComplete="off"
+                        enterKeyHint="done"
                         aria-label="PIN Pencatat 4 digit"
                         containerClassName="justify-start gap-1"
                       >

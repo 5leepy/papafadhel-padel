@@ -460,12 +460,12 @@ export function SessionRoomClient({
     showToast(err instanceof Error ? err.message : fallback, "error");
   };
 
-  const handleUnlockSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleUnlockPin = async (rawPin: string) => {
+    const submittedPin = rawPin.trim();
+    if (submittedPin.length < 4 || verifyingPin) return;
     setPinError(null);
     setVerifyingPin(true);
     try {
-      const submittedPin = pinInput.trim();
       await apiUnlockSession(session.id, submittedPin);
       setIsUnlocked(true);
       setSessionPin(submittedPin);
@@ -473,6 +473,7 @@ export function SessionRoomClient({
       setPinModalOpen(false);
       showToast("Mode Pencatat aktif");
     } catch (err) {
+      setPinInput("");
       setPinError(err instanceof Error ? err.message : "Gagal verifikasi PIN.");
     } finally {
       setVerifyingPin(false);
@@ -2084,12 +2085,19 @@ export function SessionRoomClient({
       {/* PIN Unlock Sheet */}
       <PinUnlockSheet
         open={pinModalOpen}
-        onClose={() => setPinModalOpen(false)}
+        onClose={() => {
+          setPinModalOpen(false);
+          setPinInput("");
+          setPinError(null);
+        }}
         pinInput={pinInput}
-        onPinInputChange={setPinInput}
+        onPinInputChange={(val) => {
+          setPinInput(val);
+          if (pinError) setPinError(null);
+        }}
         pinError={pinError}
         verifyingPin={verifyingPin}
-        onSubmit={handleUnlockSubmit}
+        onSubmitPin={handleUnlockPin}
       />
 
       {/* End Session Confirmation Modal */}

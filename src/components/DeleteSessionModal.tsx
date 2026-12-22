@@ -108,6 +108,10 @@ export function DeleteSessionModal({
               <div className="relative">
                 <input
                   type={showPin ? "text" : "password"}
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  autoComplete="current-password"
+                  enterKeyHint="done"
                   required
                   value={adminPin}
                   onChange={(e) => setAdminPin(e.target.value)}
@@ -172,6 +176,9 @@ export function DeleteSessionModal({
               <input
                 type={showPin ? "text" : "password"}
                 inputMode="numeric"
+                pattern="[0-9]*"
+                autoComplete="current-password"
+                enterKeyHint="next"
                 required
                 value={currentPin}
                 onChange={(e) => setCurrentPin(e.target.value)}
@@ -182,14 +189,17 @@ export function DeleteSessionModal({
 
             <div>
               <label className="mb-1 block text-xs font-semibold text-[#CBD5E1]">
-                Master PIN Baru (4–12 karakter)
+                Master PIN Baru (4–8 digit angka)
               </label>
               <input
                 type={showPin ? "text" : "password"}
                 inputMode="numeric"
+                pattern="[0-9]*"
+                autoComplete="new-password"
+                enterKeyHint="done"
                 required
                 minLength={4}
-                maxLength={12}
+                maxLength={8}
                 value={newPin}
                 onChange={(e) => setNewPin(e.target.value)}
                 placeholder="PIN Admin baru rahasia"
