@@ -29,6 +29,7 @@ interface ResponsiveSheetProps {
   title: string;
   subtitle?: string;
   children: React.ReactNode;
+  footer?: React.ReactNode;
   maxWidthClass?: string;
 }
 
@@ -38,6 +39,7 @@ export function ResponsiveSheet({
   title,
   subtitle,
   children,
+  footer,
   maxWidthClass = "max-w-md",
 }: ResponsiveSheetProps) {
   const isMobile = useSyncExternalStore(
@@ -81,6 +83,11 @@ export function ResponsiveSheet({
               <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4 landscape-compact:py-3">
                 {children}
               </div>
+              {footer && (
+                <div className="shrink-0 border-t border-white/[0.08] bg-[#0F1624] px-5 py-3 landscape-compact:py-2.5">
+                  {footer}
+                </div>
+              )}
             </Dialog.Popup>
           </Dialog.Viewport>
         </Dialog.Portal>
@@ -123,9 +130,18 @@ export function ResponsiveSheet({
               </Drawer.Close>
             </div>
 
-            <Drawer.Content className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+            <Drawer.Content
+              className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-4 ${
+                footer ? "pb-4" : "pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+              }`}
+            >
               {children}
             </Drawer.Content>
+            {footer && (
+              <div className="shrink-0 border-t border-white/[0.08] bg-[#0F1624] px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                {footer}
+              </div>
+            )}
           </Drawer.Popup>
         </Drawer.Viewport>
       </Drawer.Portal>

@@ -322,12 +322,17 @@ export function FullScreenScoreboard({
   const panelOrder: TeamSide[] = swappedSides ? ["B", "A"] : ["A", "B"];
   const hasFooterBar = totalPoints === 0 || isComplete;
 
-  const scoreFontClass =
-    layoutMode === "horizontal"
-      ? "text-[clamp(4rem,22vw,14.5rem)] landscape:text-[clamp(5.5rem,32dvh,15rem)]"
+  const scoreFontClass = hasFooterBar
+    ? layoutMode === "horizontal"
+      ? "text-[clamp(3.6rem,20vw,13rem)] landscape:text-[clamp(4rem,23dvh,12.5rem)]"
       : layoutMode === "vertical"
-        ? "text-[clamp(4.8rem,19dvh,13rem)] landscape:text-[clamp(3.2rem,17dvh,8.5rem)]"
-        : "text-[clamp(4.8rem,19dvh,13rem)] landscape:text-[clamp(5.5rem,32dvh,15rem)]";
+        ? "text-[clamp(4rem,15.5dvh,11.5rem)] landscape:text-[clamp(2.8rem,14dvh,7.5rem)]"
+        : "text-[clamp(4rem,15.5dvh,11.5rem)] landscape:text-[clamp(4rem,23dvh,12.5rem)]"
+    : layoutMode === "horizontal"
+      ? "text-[clamp(4rem,22vw,14.5rem)] landscape:text-[clamp(5.2rem,30dvh,15rem)]"
+      : layoutMode === "vertical"
+        ? "text-[clamp(4.8rem,19dvh,13rem)] landscape:text-[clamp(3.2rem,16dvh,8.5rem)]"
+        : "text-[clamp(4.8rem,19dvh,13rem)] landscape:text-[clamp(5.2rem,30dvh,15rem)]";
 
   const renderPanel = (team: TeamSide, isFirstPanel: boolean) => {
     const isA = team === "A";
@@ -366,7 +371,7 @@ export function FullScreenScoreboard({
         onPointerMove={(e) => handlePointerMove(team, e)}
         onPointerUp={(e) => handlePointerUp(team, e)}
         onPointerCancel={() => handlePointerCancel(team)}
-        className={`relative flex flex-1 cursor-pointer flex-col items-center justify-center overflow-hidden py-3 transition-colors active:brightness-110 ${panelSafePadClass} ${
+        className={`relative flex min-h-0 flex-1 cursor-pointer flex-col items-center overflow-hidden pt-4 pb-3 transition-colors active:brightness-110 ${panelSafePadClass} ${
           isA
             ? "bg-gradient-to-br from-[#0C2D48] via-[#0A2239] to-[#071526]"
             : "bg-gradient-to-br from-[#3D1225] via-[#2D0E1D] to-[#1A0913]"
@@ -406,94 +411,124 @@ export function FullScreenScoreboard({
           </div>
         )}
 
-        {/* Team label + names */}
-        <div className="pointer-events-none max-w-full px-2 text-center">
-          <p
-            className={`text-xs font-extrabold uppercase tracking-[0.2em] ${
-              isA ? "text-[#38BDF8]" : "text-[#FB7185]"
-            }`}
-          >
-            TIM {team}
-          </p>
-          <p className="mt-1 line-clamp-2 text-base font-bold leading-snug text-white/95 sm:text-xl">
-            {names[0]}{" "}
-            <span className={isA ? "text-[#38BDF8]/70" : "text-[#FB7185]/70"}>
-              &
-            </span>{" "}
-            {names[1]}
-          </p>
-        </div>
-
-        {/* Serve Indicator Badge + 5-dot counter (locked once score > 0) */}
-        <div className="mt-2.5 flex h-7 items-center justify-center">
-          {isServing ? (
-            totalPoints === 0 ? (
-              <button
-                type="button"
-                onClick={onToggleFirstServer}
-                title="Tap untuk ganti tim servis pertama (terkunci setelah poin pertama)"
-                className="flex items-center gap-2 rounded-full border border-[#D4FF00]/50 bg-[#D4FF00]/15 px-3 py-1 text-[11px] font-black tracking-wider text-[#D4FF00] transition hover:bg-[#D4FF00]/25"
-              >
-                <span>SERVIS AWAL</span>
-                <span className="flex items-center gap-1">
-                  {Array.from({ length: serve.servesInThisTurn }, (_, idx) => (
-                    <span
-                      key={idx}
-                      className={`h-1.5 w-1.5 rounded-full ${
-                        idx < serve.serveNumberInTurn
-                          ? "bg-[#D4FF00]"
-                          : "bg-[#D4FF00]/30"
-                      }`}
-                    />
-                  ))}
+        {/* Centered inner stack (my-auto prevents upward top clipping when vertical height is tight) */}
+        <div className="my-auto flex w-full max-w-full flex-col items-center">
+          {/* Team label + names */}
+          <div className="pointer-events-none w-full max-w-full px-2 text-center">
+            <p
+              className={`text-xs font-extrabold uppercase tracking-[0.2em] ${
+                isA ? "text-[#38BDF8]" : "text-[#FB7185]"
+              }`}
+            >
+              TIM {team}
+            </p>
+            {layoutMode === "horizontal" ? (
+              <div className="mt-1 flex max-w-full flex-col items-center justify-center gap-0.5 text-sm font-bold leading-tight text-white/95 sm:flex-row sm:gap-1.5 sm:text-lg landscape-compact:text-sm">
+                <span className="max-w-full min-w-0 truncate">{names[0]}</span>
+                <span
+                  className={`hidden shrink-0 sm:inline ${
+                    isA ? "text-[#38BDF8]/70" : "text-[#FB7185]/70"
+                  }`}
+                >
+                  &amp;
                 </span>
-              </button>
-            ) : (
-              <div className="pointer-events-none flex items-center gap-2 rounded-full border border-[#D4FF00]/45 bg-[#D4FF00]/15 px-3 py-1 text-[11px] font-black tracking-wider text-[#D4FF00]">
-                <span>{serve.isFinalPoint ? "FINAL SERVE" : "SERVIS"}</span>
-                <span className="flex items-center gap-1">
-                  {Array.from({ length: serve.servesInThisTurn }, (_, idx) => (
-                    <span
-                      key={idx}
-                      className={`h-1.5 w-1.5 rounded-full ${
-                        idx < serve.serveNumberInTurn
-                          ? "bg-[#D4FF00]"
-                          : "bg-[#D4FF00]/30"
-                      }`}
-                    />
-                  ))}
+                <span className="max-w-full min-w-0 truncate text-white/90 sm:text-white/95">
+                  <span
+                    className={`sm:hidden ${
+                      isA ? "text-[#38BDF8]/70" : "text-[#FB7185]/70"
+                    }`}
+                  >
+                    &amp;{" "}
+                  </span>
+                  {names[1]}
                 </span>
               </div>
-            )
-          ) : (
-            <span className="pointer-events-none text-[10px] font-semibold uppercase tracking-widest text-white/20">
-              RECEIVE
-            </span>
-          )}
-        </div>
+            ) : (
+              <div className="mt-1 flex max-w-full items-center justify-center gap-1.5 text-base font-bold leading-snug text-white/95 landscape-compact:text-sm sm:text-xl">
+                <span className="min-w-0 truncate">{names[0]}</span>
+                <span
+                  className={`shrink-0 ${
+                    isA ? "text-[#38BDF8]/70" : "text-[#FB7185]/70"
+                  }`}
+                >
+                  &amp;
+                </span>
+                <span className="min-w-0 truncate">{names[1]}</span>
+              </div>
+            )}
+          </div>
 
-        {/* Massive Score Number */}
-        <div
-          className={`pointer-events-none my-1 font-mono font-extrabold leading-none tabular-nums text-white transition-transform ${scoreFontClass} ${
-            isA
-              ? "drop-shadow-[0_6px_24px_rgba(56,189,248,0.35)]"
-              : "drop-shadow-[0_6px_24px_rgba(251,113,133,0.35)]"
-          }`}
-          style={{
-            transform: `translateY(${offset * 0.25}px)`,
-          }}
-        >
-          <NumberFlow value={score} willChange />
-        </div>
+          {/* Serve Indicator Badge + 5-dot counter (locked once score > 0) */}
+          <div className="mt-1.5 flex h-6 items-center justify-center sm:mt-2 sm:h-7 landscape-compact:mt-1 landscape-compact:h-6">
+            {isServing ? (
+              totalPoints === 0 ? (
+                <button
+                  type="button"
+                  onClick={onToggleFirstServer}
+                  title="Tap untuk ganti tim servis pertama (terkunci setelah poin pertama)"
+                  className="flex items-center gap-2 rounded-full border border-[#D4FF00]/50 bg-[#D4FF00]/15 px-3 py-0.5 text-[11px] font-black tracking-wider text-[#D4FF00] transition hover:bg-[#D4FF00]/25"
+                >
+                  <span>SERVIS AWAL</span>
+                  <span className="flex items-center gap-1">
+                    {Array.from({ length: serve.servesInThisTurn }, (_, idx) => (
+                      <span
+                        key={idx}
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          idx < serve.serveNumberInTurn
+                            ? "bg-[#D4FF00]"
+                            : "bg-[#D4FF00]/30"
+                        }`}
+                      />
+                    ))}
+                  </span>
+                </button>
+              ) : (
+                <div className="pointer-events-none flex items-center gap-2 rounded-full border border-[#D4FF00]/45 bg-[#D4FF00]/15 px-3 py-0.5 text-[11px] font-black tracking-wider text-[#D4FF00]">
+                  <span>{serve.isFinalPoint ? "FINAL SERVE" : "SERVIS"}</span>
+                  <span className="flex items-center gap-1">
+                    {Array.from({ length: serve.servesInThisTurn }, (_, idx) => (
+                      <span
+                        key={idx}
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          idx < serve.serveNumberInTurn
+                            ? "bg-[#D4FF00]"
+                            : "bg-[#D4FF00]/30"
+                        }`}
+                      />
+                    ))}
+                  </span>
+                </div>
+              )
+            ) : (
+              <span className="pointer-events-none text-[10px] font-semibold uppercase tracking-widest text-white/20">
+                RECEIVE
+              </span>
+            )}
+          </div>
 
-        <div
-          className={`pointer-events-none flex items-center gap-2.5 text-[11px] font-medium ${
-            isA ? "text-[#7DD3FC]/75" : "text-[#FDA4AF]/75"
-          } ${hasFooterBar ? "landscape-compact:hidden" : ""}`}
-        >
-          <span>Tap +1</span>
-          <span>•</span>
-          <span>Slide ↓ -1</span>
+          {/* Massive Score Number */}
+          <div
+            className={`pointer-events-none my-0.5 font-mono font-extrabold leading-none tabular-nums text-white transition-transform ${scoreFontClass} ${
+              isA
+                ? "drop-shadow-[0_6px_24px_rgba(56,189,248,0.35)]"
+                : "drop-shadow-[0_6px_24px_rgba(251,113,133,0.35)]"
+            }`}
+            style={{
+              transform: `translateY(${offset * 0.25}px)`,
+            }}
+          >
+            <NumberFlow value={score} willChange />
+          </div>
+
+          <div
+            className={`pointer-events-none flex items-center gap-2.5 text-[11px] font-medium ${
+              isA ? "text-[#7DD3FC]/75" : "text-[#FDA4AF]/75"
+            } ${hasFooterBar ? "landscape-compact:hidden" : ""}`}
+          >
+            <span>Tap +1</span>
+            <span>•</span>
+            <span>Slide ↓ -1</span>
+          </div>
         </div>
 
         {/* Fallback minus button (44x44 touch target) */}

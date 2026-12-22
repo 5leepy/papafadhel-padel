@@ -776,9 +776,9 @@ export function SessionRoomClient({
   return (
     <div className="court-backdrop mx-auto flex min-h-dvh w-full max-w-xl flex-col pb-24 landscape-nav:max-w-none landscape-nav:pb-6 landscape-nav:pl-[env(safe-area-inset-left)] landscape-nav:pr-[env(safe-area-inset-right)]">
       {/* Minimal Crisp Header */}
-      <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#070B14]/90 px-4 py-3 backdrop-blur-md pt-safe landscape-compact:py-1.5">
-        <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-2 landscape-wide:max-w-5xl">
-          <div className="flex min-w-0 items-center gap-2.5">
+      <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#070B14]/90 px-3 py-3 backdrop-blur-md pt-safe sm:px-4 landscape-compact:py-1.5">
+        <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-1.5 sm:gap-2 landscape-wide:max-w-5xl">
+          <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
             <Link
               href="/"
               aria-label="Kembali ke beranda"
@@ -808,7 +808,7 @@ export function SessionRoomClient({
                       : "Riwayat"}
               </span>
             </button>
-            <div className="min-w-0 landscape-compact:flex landscape-compact:items-baseline landscape-compact:gap-2.5 landscape-wide:block">
+            <div className="min-w-0 flex-1 landscape-compact:flex landscape-compact:items-baseline landscape-compact:gap-2.5 landscape-wide:block">
               <div className="flex items-center gap-1.5">
                 <span
                   className={`h-1.5 w-1.5 shrink-0 rounded-full ${
@@ -821,12 +821,19 @@ export function SessionRoomClient({
                   {session.title}
                 </h1>
               </div>
-              <p className="truncate font-mono text-[10px] uppercase tracking-wider text-[#94A3B8]">
+              <p className="truncate font-mono text-[10px] uppercase tracking-normal text-[#94A3B8] sm:tracking-wider landscape-wide:tracking-normal">
                 {session.target_points} PTS •{" "}
                 {isCompleted
                   ? `${sessionPlayers.length} PEMAIN`
                   : `${activePlayers.length} AKTIF`}{" "}
-                • {completedMatches.length} RONDE
+                • {completedMatches.length}
+                <span className="hidden min-[390px]:inline landscape-wide:hidden xl:inline">
+                  {" "}
+                  RONDE
+                </span>
+                <span className="min-[390px]:hidden landscape-wide:inline xl:hidden">
+                  R
+                </span>
               </p>
             </div>
           </div>
@@ -834,7 +841,7 @@ export function SessionRoomClient({
           {/* 1-tap inline segmented tabs on wide landscape / tablet / desktop */}
           <nav
             aria-label="Navigasi sesi"
-            className="hidden shrink-0 items-center gap-1 rounded-full border border-white/10 bg-[#0F1624] p-1 landscape-wide:flex"
+            className="hidden shrink-0 items-center gap-0.5 rounded-full border border-white/10 bg-[#0F1624] p-1 landscape-wide:flex lg:gap-1"
           >
             {(isCompleted
               ? ([
@@ -854,7 +861,7 @@ export function SessionRoomClient({
                   key={key}
                   type="button"
                   onClick={() => handleTabChange(key)}
-                  className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition landscape-compact:py-1 ${
+                  className={`flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-bold transition landscape-compact:py-1 lg:gap-1.5 lg:px-3 ${
                     active
                       ? "bg-[#D4FF00] text-[#070B14]"
                       : "text-[#8B9BB4] hover:text-white"
@@ -888,7 +895,8 @@ export function SessionRoomClient({
                     setPinModalOpen(true);
                   }
                 }}
-                className={`flex h-9 items-center gap-1.5 rounded-full px-3 font-mono text-[11px] font-bold transition landscape-compact:h-8 ${
+                aria-label={canEdit ? "Mode Pencatat aktif" : "Buka akses PIN Pencatat"}
+                className={`flex h-9 items-center gap-1 rounded-full px-2.5 font-mono text-[11px] font-bold transition sm:gap-1.5 sm:px-3 landscape-compact:h-8 ${
                   canEdit
                     ? "border border-[#D4FF00]/35 bg-[#D4FF00]/12 text-[#D4FF00]"
                     : "border border-white/15 bg-[#0F1624] text-amber-300"
@@ -896,12 +904,17 @@ export function SessionRoomClient({
               >
                 {canEdit ? (
                   <>
-                    <Unlock className="h-3 w-3" />
-                    <span>PENCATAT</span>
+                    <Unlock className="h-3 w-3 shrink-0" />
+                    <span className="hidden min-[420px]:inline landscape-wide:hidden lg:inline">
+                      PENCATAT
+                    </span>
+                    <span className="min-[420px]:hidden landscape-wide:inline lg:hidden">
+                      EDIT
+                    </span>
                   </>
                 ) : (
                   <>
-                    <Lock className="h-3 w-3" />
+                    <Lock className="h-3 w-3 shrink-0" />
                     <span>PIN</span>
                   </>
                 )}
@@ -923,17 +936,18 @@ export function SessionRoomClient({
       {/* Main Content */}
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 pt-5 landscape-wide:max-w-5xl landscape-compact:pt-3">
         {visibleHostPin && !isCompleted && (
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#D4FF00]/30 bg-[#D4FF00]/[0.08] px-4 py-3">
-            <div className="flex items-center gap-2.5 text-xs">
+          <div className="mb-4 flex items-center justify-between gap-2 rounded-2xl border border-[#D4FF00]/30 bg-[#D4FF00]/[0.08] px-3 py-2.5 sm:px-4 sm:py-3">
+            <div className="flex min-w-0 items-center gap-2 text-xs">
               <KeyRound className="h-4 w-4 shrink-0 text-[#D4FF00]" />
-              <span className="text-[#CBD5E1]">
-                PIN Pencatat Sesi:{" "}
-                <strong className="font-mono text-sm tracking-[0.2em] text-[#D4FF00]">
+              <span className="truncate text-[#CBD5E1]">
+                <span className="hidden sm:inline">PIN Pencatat Sesi: </span>
+                <span className="sm:hidden">PIN Sesi: </span>
+                <strong className="font-mono text-sm tracking-[0.18em] text-[#D4FF00]">
                   {visibleHostPin}
                 </strong>
               </span>
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
                 onClick={async () => {
@@ -996,23 +1010,23 @@ export function SessionRoomClient({
                   <>
                     {/* Match Top Strip */}
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 font-mono">
-                        <span className="rounded-md bg-white/[0.08] px-2.5 py-1 text-xs font-black tracking-wider text-white">
+                      <div className="flex shrink-0 items-center gap-1.5 font-mono sm:gap-2">
+                        <span className="whitespace-nowrap rounded-md bg-white/[0.08] px-2.5 py-1 text-xs font-black tracking-wider text-white">
                           R{String(activeMatch.round_number).padStart(2, "0")}
                         </span>
-                        <span className="text-xs font-bold tabular-nums text-[#8B9BB4]">
-                          {activeMatch.score_a + activeMatch.score_b} /{" "}
+                        <span className="whitespace-nowrap text-xs font-bold tabular-nums text-[#8B9BB4]">
+                          {activeMatch.score_a + activeMatch.score_b}/
                           {session.target_points}
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex shrink-0 items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => setScoringInfoOpen(true)}
                           aria-label="Cara hitung skor"
                           title="Cara hitung skor & ganti servis"
-                          className="touch-hit flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-[#0F1624] text-[#8B9BB4] transition hover:text-white"
+                          className="touch-hit flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-[#0F1624] text-[#8B9BB4] transition hover:text-white"
                         >
                           <HelpCircle className="h-3.5 w-3.5" />
                         </button>
@@ -1022,7 +1036,7 @@ export function SessionRoomClient({
                           onClick={() => setSwappedSides((prev) => !prev)}
                           aria-label="Tukar sisi kiri dan kanan di layar ini"
                           title="Tukar sisi kiri/kanan di layar HP ini"
-                          className={`touch-hit flex h-9 w-9 items-center justify-center rounded-full border transition ${
+                          className={`touch-hit flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition ${
                             swappedSides
                               ? "border-[#D4FF00]/40 bg-[#D4FF00]/15 text-[#D4FF00]"
                               : "border-white/10 bg-[#0F1624] text-[#8B9BB4] hover:text-white"
@@ -1034,10 +1048,10 @@ export function SessionRoomClient({
                         <button
                           type="button"
                           onClick={() => setFullScreenOpen(true)}
-                          className="flex items-center gap-1.5 rounded-full bg-[#D4FF00] px-4 py-2 text-xs font-black uppercase tracking-wider text-[#070B14] transition hover:brightness-105 active:scale-95"
+                          className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#D4FF00] px-3 py-2 text-xs font-black uppercase tracking-wider text-[#070B14] transition hover:brightness-105 active:scale-95 sm:px-4"
                         >
-                          <Maximize2 className="h-3.5 w-3.5" />
-                          Full Screen
+                          <Maximize2 className="h-3.5 w-3.5 shrink-0" />
+                          <span>Full Screen</span>
                         </button>
                       </div>
                     </div>
@@ -2007,7 +2021,7 @@ export function SessionRoomClient({
       {/* Quick Score Modal (Active Match) */}
       {activeMatch && (
         <QuickScoreModal
-          key={`${activeMatch.id}-${quickScoreOpen ? "open" : "closed"}`}
+          key={`quick-${activeMatch.id}-${quickScoreOpen ? "open" : "closed"}`}
           open={quickScoreOpen}
           onClose={() => setQuickScoreOpen(false)}
           targetPoints={session.target_points}
@@ -2064,7 +2078,7 @@ export function SessionRoomClient({
       {/* Swap Players Modal */}
       {activeMatch && (
         <SwapPlayersModal
-          key={`${activeMatch.id}-${swapModalOpen ? "open" : "closed"}`}
+          key={`swap-${activeMatch.id}-${swapModalOpen ? "open" : "closed"}`}
           open={swapModalOpen}
           onClose={() => setSwapModalOpen(false)}
           activePlayers={activePlayers}

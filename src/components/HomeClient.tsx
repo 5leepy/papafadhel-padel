@@ -190,7 +190,7 @@ export function HomeClient({
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-[#D4FF00]" />
-              <span className="truncate font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#94A3B8] sm:text-[11px] sm:tracking-[0.26em]">
+              <span className="truncate font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#94A3B8] sm:text-[11px] sm:tracking-[0.26em]">
                 AMERICANO • 21 PTS
               </span>
             </div>
@@ -293,16 +293,18 @@ export function HomeClient({
         {/* Hall of Fame */}
         <section className="mt-9">
           <div className="mb-3 flex items-center justify-between gap-2">
-            <h2 className="font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-[#8B9BB4]">
+            <h2 className="whitespace-nowrap font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-[#8B9BB4] sm:tracking-[0.2em]">
               Leaderboard All-Time
             </h2>
             <button
               type="button"
               onClick={() => setScoringInfoOpen(true)}
-              className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-[#0F1624] px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#8B9BB4] transition hover:border-white/25 hover:text-white"
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-white/10 bg-[#0F1624] px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#8B9BB4] transition hover:border-white/25 hover:text-white"
             >
-              <HelpCircle className="h-3 w-3 text-[#D4FF00]" />
-              <span>Cara Hitung Poin</span>
+              <HelpCircle className="h-3 w-3 shrink-0 text-[#D4FF00]" />
+              <span>
+                Cara Hitung<span className="hidden min-[380px]:inline"> Poin</span>
+              </span>
             </button>
           </div>
 
@@ -522,10 +524,31 @@ export function HomeClient({
           title="Sesi Baru"
           subtitle="Americano 21 poin • Pemain telat bisa menyusul"
           maxWidthClass="max-w-md landscape-nav:max-w-2xl"
+          footer={
+            <div className="space-y-2">
+              {errorMsg && (
+                <p className="rounded-xl bg-rose-500/15 px-3 py-2 text-xs font-semibold text-rose-300">
+                  {errorMsg}
+                </p>
+              )}
+              <button
+                type="submit"
+                form="create-session-form"
+                disabled={submitting}
+                className="w-full rounded-xl bg-[#D4FF00] py-3 text-sm font-black uppercase tracking-wider text-[#070B14] transition active:scale-[0.98] disabled:opacity-50 landscape-compact:py-2.5"
+              >
+                {submitting ? "Membuat..." : "Mulai Sesi"}
+              </button>
+            </div>
+          }
         >
-          <form onSubmit={handleCreateSession} className="space-y-4">
-            <div className="grid grid-cols-1 gap-4 landscape-nav:grid-cols-2 landscape-nav:items-start">
-              <div className="space-y-4">
+          <form
+            id="create-session-form"
+            onSubmit={handleCreateSession}
+            className="space-y-4 landscape-compact:space-y-3"
+          >
+            <div className="grid grid-cols-1 gap-4 landscape-nav:grid-cols-2 landscape-nav:items-start landscape-compact:gap-3">
+              <div className="space-y-3.5 landscape-compact:space-y-2.5">
                 <div>
                   <label
                     htmlFor="session-title"
@@ -544,13 +567,13 @@ export function HomeClient({
                   />
                 </div>
 
-                <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-3">
+                <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2">
                   <div>
                     <label className="mb-1.5 flex items-center gap-1 text-xs font-semibold text-[#CBD5E1]">
                       <KeyRound className="h-3.5 w-3.5 text-[#D4FF00]" />
                       PIN Pencatat
                     </label>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1">
                       <InputOTP
                         maxLength={4}
                         value={pin}
@@ -559,10 +582,10 @@ export function HomeClient({
                         containerClassName="justify-start gap-1"
                       >
                         <InputOTPGroup className="gap-1">
-                          <InputOTPSlot index={0} className="h-10 w-8 rounded-lg text-sm" />
-                          <InputOTPSlot index={1} className="h-10 w-8 rounded-lg text-sm" />
-                          <InputOTPSlot index={2} className="h-10 w-8 rounded-lg text-sm" />
-                          <InputOTPSlot index={3} className="h-10 w-8 rounded-lg text-sm" />
+                          <InputOTPSlot index={0} className="h-10 w-7 rounded-lg text-sm sm:w-8" />
+                          <InputOTPSlot index={1} className="h-10 w-7 rounded-lg text-sm sm:w-8" />
+                          <InputOTPSlot index={2} className="h-10 w-7 rounded-lg text-sm sm:w-8" />
+                          <InputOTPSlot index={3} className="h-10 w-7 rounded-lg text-sm sm:w-8" />
                         </InputOTPGroup>
                       </InputOTP>
                       <button
@@ -577,10 +600,10 @@ export function HomeClient({
                     </div>
                   </div>
 
-                  <div>
+                  <div className="min-w-0">
                     <label
                       htmlFor="session-target-points"
-                      className="mb-1.5 block text-xs font-semibold text-[#CBD5E1]"
+                      className="mb-1.5 block truncate text-xs font-semibold text-[#CBD5E1]"
                     >
                       Target Poin
                     </label>
@@ -588,24 +611,24 @@ export function HomeClient({
                       id="session-target-points"
                       value={targetPoints}
                       onChange={(e) => setTargetPoints(Number(e.target.value))}
-                      className="h-10 w-full rounded-xl border border-white/10 bg-[#070B14] px-3 font-mono text-base font-bold text-white focus:border-[#D4FF00] focus:outline-none sm:text-sm"
+                      className="h-10 w-full whitespace-nowrap rounded-xl border border-white/10 bg-[#070B14] px-2.5 font-mono text-sm font-bold text-white focus:border-[#D4FF00] focus:outline-none"
                     >
-                      <option value={21}>21 Poin</option>
-                      <option value={16}>16 Poin</option>
-                      <option value={24}>24 Poin</option>
-                      <option value={32}>32 Poin</option>
+                      <option value={21}>21 PTS</option>
+                      <option value={16}>16 PTS</option>
+                      <option value={24}>24 PTS</option>
+                      <option value={32}>32 PTS</option>
                     </select>
                   </div>
                 </div>
               </div>
 
-              <div className="space-y-4">
+              <div className="space-y-3.5 landscape-compact:space-y-2.5">
                 {initialPlayers.length > 0 && (
                   <div>
                     <p className="mb-1.5 text-xs font-semibold text-[#CBD5E1]">
                       Member PAPAFADHEL:
                     </p>
-                    <div className="flex flex-wrap gap-1.5">
+                    <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto overscroll-contain pr-1 landscape-compact:max-h-20">
                       {initialPlayers.map((p) => {
                         const active = selectedNames.some(
                           (n) => n.toLowerCase() === p.name.toLowerCase()
@@ -615,7 +638,7 @@ export function HomeClient({
                             key={p.id}
                             type="button"
                             onClick={() => toggleExistingPlayer(p.name)}
-                            className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                            className={`rounded-full px-2.5 py-1 text-xs font-bold transition ${
                               active
                                 ? "bg-[#D4FF00] text-[#070B14]"
                                 : "border border-white/10 bg-[#070B14] text-[#CBD5E1] hover:border-white/30"
@@ -645,20 +668,6 @@ export function HomeClient({
                 </div>
               </div>
             </div>
-
-            {errorMsg && (
-              <p className="rounded-xl bg-rose-500/15 px-3 py-2 text-xs font-semibold text-rose-300">
-                {errorMsg}
-              </p>
-            )}
-
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full rounded-xl bg-[#D4FF00] py-3.5 text-sm font-black uppercase tracking-wider text-[#070B14] transition active:scale-[0.98] disabled:opacity-50"
-            >
-              {submitting ? "Membuat..." : "Mulai Sesi"}
-            </button>
           </form>
         </ResponsiveSheet>
 
