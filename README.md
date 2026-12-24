@@ -1,5 +1,9 @@
 # PAPAFADHEL Padel — Americano 21 PWA
 
+**English** · [Bahasa Indonesia](./README.id.md)
+
+![PAPAFADHEL Padel Preview](./docs/preview.png)
+
 A mobile-first Progressive Web App (PWA) built for the **PAPAFADHEL** padel community — fair Americano rotation, full-screen courtside scoreboard, and real-time multi-device scoring.
 
 - **Live App:** [papafadhel-padel.vercel.app](https://papafadhel-padel.vercel.app)
