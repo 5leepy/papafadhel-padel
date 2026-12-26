@@ -16,13 +16,30 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabasePublishableKey =
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
 
+const SESSION_COLUMNS =
+  "id,code,title,played_at,mode,target_points,courts_count,status,completed_at,created_at";
+const PLAYER_COLUMNS = "id,name,avatar_color,created_at";
+const SESSION_PLAYER_COLUMNS =
+  "id,session_id,player_id,status,joined_at_round,created_at";
+const MATCH_COLUMNS =
+  "id,session_id,round_number,court_number,team_a_p1,team_a_p2,team_b_p1,team_b_p2,score_a,score_b,status,created_at,completed_at";
+
 let browserClient: SupabaseClient | null = null;
+let serverClient: SupabaseClient | null = null;
 
 export function getSupabaseClient(): SupabaseClient {
+  if (!supabaseUrl || !supabasePublishableKey) {
+    throw new Error(
+      "NEXT_PUBLIC_SUPABASE_URL dan NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY wajib diisi."
+    );
+  }
   if (typeof window === "undefined") {
-    return createClient(supabaseUrl, supabasePublishableKey, {
-      auth: { persistSession: false },
-    });
+    if (!serverClient) {
+      serverClient = createClient(supabaseUrl, supabasePublishableKey, {
+        auth: { persistSession: false },
+      });
+    }
+    return serverClient;
   }
   if (!browserClient) {
     browserClient = createClient(supabaseUrl, supabasePublishableKey, {
@@ -85,6 +102,65 @@ interface PlayerMatchCountRow {
   match_count: number;
 }
 
+export function computePriorSkillFromAllTime(
+  allTimeRows: Array<{
+    player_id: string;
+    matches_played: number | string | null;
+    total_points?: number | string | null;
+    avg_points?: number | string | null;
+  }>,
+  currentSessionMatches: Match[]
+): {
+  playerPriorAvg: Record<string, number>;
+  playerPriorMatches: Record<string, number>;
+} {
+  // Subtract completed matches from the current session so prior reflects past sessions only
+  const sessionCompleted = new Map<string, { matches: number; points: number }>();
+  for (const m of currentSessionMatches) {
+    if (m.status !== "completed") continue;
+    for (const pid of [m.team_a_p1, m.team_a_p2]) {
+      const cur = sessionCompleted.get(pid) ?? { matches: 0, points: 0 };
+      cur.matches += 1;
+      cur.points += m.score_a;
+      sessionCompleted.set(pid, cur);
+    }
+    for (const pid of [m.team_b_p1, m.team_b_p2]) {
+      const cur = sessionCompleted.get(pid) ?? { matches: 0, points: 0 };
+      cur.matches += 1;
+      cur.points += m.score_b;
+      sessionCompleted.set(pid, cur);
+    }
+  }
+
+  const playerPriorAvg: Record<string, number> = {};
+  const playerPriorMatches: Record<string, number> = {};
+
+  for (const row of allTimeRows) {
+    const totalMatches = Number(row.matches_played ?? 0);
+    if (!Number.isFinite(totalMatches) || totalMatches < 1) continue;
+
+    const rawAvg = Number(row.avg_points ?? NaN);
+    const totalPoints =
+      row.total_points !== undefined && row.total_points !== null
+        ? Number(row.total_points)
+        : Number.isFinite(rawAvg)
+          ? rawAvg * totalMatches
+          : NaN;
+    if (!Number.isFinite(totalPoints)) continue;
+
+    const today = sessionCompleted.get(row.player_id);
+    const pastMatches = Math.max(0, totalMatches - (today?.matches ?? 0));
+    const pastPoints = Math.max(0, totalPoints - (today?.points ?? 0));
+
+    if (pastMatches >= 1) {
+      playerPriorAvg[row.player_id] = pastPoints / pastMatches;
+      playerPriorMatches[row.player_id] = pastMatches;
+    }
+  }
+
+  return { playerPriorAvg, playerPriorMatches };
+}
+
 export async function fetchHomeData(): Promise<{
   sessions: Session[];
   players: Player[];
@@ -97,10 +173,13 @@ export async function fetchHomeData(): Promise<{
     await Promise.all([
       supabase
         .from("sessions")
-        .select("*")
+        .select(SESSION_COLUMNS)
         .order("played_at", { ascending: false })
         .limit(50),
-      supabase.from("players").select("*").order("name", { ascending: true }),
+      supabase
+        .from("players")
+        .select(PLAYER_COLUMNS)
+        .order("name", { ascending: true }),
       supabase.rpc("get_all_time_standings"),
       supabase.rpc("get_player_match_counts"),
     ]);
@@ -170,7 +249,7 @@ export async function fetchPlayerHistory(playerId: string): Promise<{
   const supabase = getSupabaseClient();
   const { data: matchData, error: matchErr } = await supabase
     .from("matches")
-    .select("*")
+    .select(MATCH_COLUMNS)
     .eq("status", "completed")
     .or(
       `team_a_p1.eq.${playerId},team_a_p2.eq.${playerId},team_b_p1.eq.${playerId},team_b_p2.eq.${playerId}`
@@ -187,7 +266,7 @@ export async function fetchPlayerHistory(playerId: string): Promise<{
 
   const { data: sessionData, error: sessionErr } = await supabase
     .from("sessions")
-    .select("*")
+    .select(SESSION_COLUMNS)
     .in("id", sessionIds);
 
   if (sessionErr) throw new Error(sessionErr.message);
@@ -212,18 +291,23 @@ export async function rpcAdminResetSessionPin(
   if (error) throw new Error(mapRpcError(error.message));
 }
 
-export async function fetchSessionBundleByCode(code: string): Promise<{
+export async function fetchSessionBundleByCode(
+  code: string,
+  options?: { includePriorAvg?: boolean }
+): Promise<{
   session: Session | null;
   allPlayers: Player[];
   sessionPlayers: SessionPlayer[];
   matches: Match[];
   playerPriorAvg: Record<string, number>;
+  playerPriorMatches: Record<string, number>;
 }> {
+  const includePriorAvg = options?.includePriorAvg ?? true;
   const supabase = getSupabaseClient();
 
   const { data: sessionData, error: sessionErr } = await supabase
     .from("sessions")
-    .select("*")
+    .select(SESSION_COLUMNS)
     .eq("code", code)
     .maybeSingle();
 
@@ -235,40 +319,44 @@ export async function fetchSessionBundleByCode(code: string): Promise<{
       sessionPlayers: [],
       matches: [],
       playerPriorAvg: {},
+      playerPriorMatches: {},
     };
   }
 
   const session = sessionData as Session;
 
   const [playersRes, spRes, matchesRes, allTimeRes] = await Promise.all([
-    supabase.from("players").select("*").order("name", { ascending: true }),
+    supabase
+      .from("players")
+      .select(PLAYER_COLUMNS)
+      .order("name", { ascending: true }),
     supabase
       .from("session_players")
-      .select("*")
+      .select(SESSION_PLAYER_COLUMNS)
       .eq("session_id", session.id)
       .order("created_at", { ascending: true }),
     supabase
       .from("matches")
-      .select("*")
+      .select(MATCH_COLUMNS)
       .eq("session_id", session.id)
       .order("round_number", { ascending: true }),
-    supabase.rpc("get_all_time_standings"),
+    includePriorAvg
+      ? supabase.rpc("get_all_time_standings")
+      : Promise.resolve({ data: null, error: null }),
   ]);
 
   if (playersRes.error) throw new Error(playersRes.error.message);
   if (spRes.error) throw new Error(spRes.error.message);
   if (matchesRes.error) throw new Error(matchesRes.error.message);
 
-  const playerPriorAvg: Record<string, number> = {};
-  if (!allTimeRes.error && Array.isArray(allTimeRes.data)) {
-    for (const row of allTimeRes.data as AllTimeStandingRow[]) {
-      const mp = Number(row.matches_played ?? 0);
-      const avg = Number(row.avg_points ?? NaN);
-      if (mp >= 1 && Number.isFinite(avg)) {
-        playerPriorAvg[row.player_id] = avg;
-      }
-    }
-  }
+  const matches = (matchesRes.data ?? []) as Match[];
+  const { playerPriorAvg, playerPriorMatches } =
+    includePriorAvg && !allTimeRes.error && Array.isArray(allTimeRes.data)
+      ? computePriorSkillFromAllTime(
+          allTimeRes.data as AllTimeStandingRow[],
+          matches
+        )
+      : { playerPriorAvg: {}, playerPriorMatches: {} };
 
   const allPlayers = (playersRes.data ?? []) as Player[];
   const playersMap = new Map(allPlayers.map((p) => [p.id, p]));
@@ -281,8 +369,9 @@ export async function fetchSessionBundleByCode(code: string): Promise<{
     session,
     allPlayers,
     sessionPlayers,
-    matches: (matchesRes.data ?? []) as Match[],
+    matches,
     playerPriorAvg,
+    playerPriorMatches,
   };
 }
 
@@ -419,6 +508,33 @@ export async function rpcUpdateMatchLineup(params: {
   if (error) throw new Error(mapRpcError(error.message));
 }
 
+const matchSessionCache = new Map<string, string>();
+const MAX_MATCH_SESSION_CACHE = 500;
+
+export async function verifyMatchBelongsToSession(
+  matchId: string,
+  sessionId: string
+): Promise<boolean> {
+  const cached = matchSessionCache.get(matchId);
+  if (cached !== undefined) {
+    return cached === sessionId;
+  }
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase
+    .from("matches")
+    .select("session_id")
+    .eq("id", matchId)
+    .maybeSingle();
+  if (error || !data) return false;
+  const ownerSessionId = (data as { session_id: string }).session_id;
+  if (matchSessionCache.size >= MAX_MATCH_SESSION_CACHE) {
+    const oldestKey = matchSessionCache.keys().next().value;
+    if (oldestKey !== undefined) matchSessionCache.delete(oldestKey);
+  }
+  matchSessionCache.set(matchId, ownerSessionId);
+  return ownerSessionId === sessionId;
+}
+
 export async function rpcDeleteMatch(matchId: string, pin: string): Promise<void> {
   const supabase = getSupabaseClient();
   const { error } = await supabase.rpc("delete_match", {
@@ -427,6 +543,7 @@ export async function rpcDeleteMatch(matchId: string, pin: string): Promise<void
   });
 
   if (error) throw new Error(mapRpcError(error.message));
+  matchSessionCache.delete(matchId);
 }
 
 export async function rpcSetSessionStatus(

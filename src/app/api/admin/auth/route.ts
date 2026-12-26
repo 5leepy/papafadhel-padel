@@ -9,7 +9,26 @@ import {
 
 export async function GET() {
   const pin = await getAdminPinFromCookie();
-  return NextResponse.json({ unlocked: Boolean(pin) });
+  if (!pin) {
+    return NextResponse.json(
+      { unlocked: false },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  const valid = await rpcVerifyAdminPin(pin);
+  if (!valid) {
+    await revokeAdminCookie();
+    return NextResponse.json(
+      { unlocked: false },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  return NextResponse.json(
+    { unlocked: true },
+    { headers: { "Cache-Control": "no-store" } }
+  );
 }
 
 export async function POST(request: Request) {
@@ -28,8 +47,13 @@ export async function POST(request: Request) {
   }
 
   try {
-    const body = (await request.json()) as { adminPin?: string };
-    const adminPin = body.adminPin?.trim() ?? "";
+    const raw = (await request.json()) as unknown;
+    const body =
+      raw && typeof raw === "object" && !Array.isArray(raw)
+        ? (raw as { adminPin?: unknown })
+        : {};
+    const adminPin =
+      typeof body.adminPin === "string" ? body.adminPin.trim() : "";
     if (!adminPin) {
       return NextResponse.json(
         { error: "Masukkan Master PIN Admin." },

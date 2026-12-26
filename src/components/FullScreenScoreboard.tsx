@@ -74,9 +74,10 @@ export function FullScreenScoreboard({
   const [soundMuted, setSoundMutedState] = useState<boolean>(() =>
     getSoundMuted()
   );
-  const [switchBannerTeam, setSwitchBannerTeam] = useState<TeamSide | null>(
-    null
-  );
+  const [switchBanner, setSwitchBanner] = useState<{
+    team: TeamSide;
+    total: number;
+  } | null>(null);
   const [feedback, setFeedback] = useState<{
     team: TeamSide;
     delta: 1 | -1;
@@ -98,12 +99,17 @@ export function FullScreenScoreboard({
   const isComplete = totalPoints >= targetPoints;
   const serve = getServeState(scoreA, scoreB, targetPoints, firstServer);
 
+  const visibleSwitchBannerTeam =
+    !isComplete && serve.isSwitchPoint && switchBanner?.total === totalPoints
+      ? switchBanner.team
+      : null;
+
   // Trigger brief "GANTI SERVIS" banner whenever total advances onto a switch boundary
   useEffect(() => {
     const prev = prevTotalRef.current;
     prevTotalRef.current = totalPoints;
 
-    if (isComplete) {
+    if (isComplete || totalPoints < prev || !serve.isSwitchPoint) {
       if (switchBannerTimerRef.current) {
         clearTimeout(switchBannerTimerRef.current);
         switchBannerTimerRef.current = null;
@@ -115,13 +121,13 @@ export function FullScreenScoreboard({
       if (switchBannerTimerRef.current) {
         clearTimeout(switchBannerTimerRef.current);
       }
-      setSwitchBannerTeam(serve.servingTeam);
+      setSwitchBanner({ team: serve.servingTeam, total: totalPoints });
       playServeSwitchSound();
       if (typeof navigator !== "undefined" && "vibrate" in navigator) {
         navigator.vibrate([25, 45, 25]);
       }
       switchBannerTimerRef.current = setTimeout(() => {
-        setSwitchBannerTeam(null);
+        setSwitchBanner(null);
         switchBannerTimerRef.current = null;
       }, 2400);
     }
@@ -142,8 +148,11 @@ export function FullScreenScoreboard({
   // Screen Wake Lock so the courtside phone never dims/sleeps
   useEffect(() => {
     let wakeLock: WakeLockSentinel | null = null;
+    let requesting = false;
     let cancelled = false;
     const requestWakeLock = async () => {
+      if (cancelled || requesting || (wakeLock && !wakeLock.released)) return;
+      requesting = true;
       try {
         if ("wakeLock" in navigator) {
           const sentinel = await navigator.wakeLock.request("screen");
@@ -151,10 +160,15 @@ export function FullScreenScoreboard({
             sentinel.release().catch(() => {});
             return;
           }
+          if (wakeLock && wakeLock !== sentinel && !wakeLock.released) {
+            wakeLock.release().catch(() => {});
+          }
           wakeLock = sentinel;
         }
       } catch {
         // Optional progressive enhancement
+      } finally {
+        requesting = false;
       }
     };
     requestWakeLock();
@@ -239,11 +253,19 @@ export function FullScreenScoreboard({
     }
   };
 
+  const exitFullscreenThen = async (callback: () => void) => {
+    if (typeof document !== "undefined" && document.fullscreenElement) {
+      await document.exitFullscreen().catch(() => {});
+    }
+    callback();
+  };
+
   const handlePointerDown = (
     team: TeamSide,
     e: React.PointerEvent<HTMLDivElement>
   ) => {
     if ((e.target as HTMLElement).closest("button")) return;
+    if (pointerStartRef.current !== null) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     pointerStartRef.current = {
       team,
@@ -563,7 +585,7 @@ export function FullScreenScoreboard({
           {!canEdit && (
             <button
               type="button"
-              onClick={onRequestUnlock}
+              onClick={() => void exitFullscreenThen(onRequestUnlock)}
               className="flex items-center gap-1 rounded-lg bg-amber-500/20 px-2 py-1 text-[11px] font-bold text-amber-300"
             >
               <Lock className="h-3 w-3" />
@@ -620,7 +642,7 @@ export function FullScreenScoreboard({
 
           <button
             type="button"
-            onClick={onOpenQuickScore}
+            onClick={() => void exitFullscreenThen(onOpenQuickScore)}
             aria-label="Buka Quick Score"
             title="Quick Score 21"
             className="touch-hit flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 text-white/90 transition hover:bg-white/20"
@@ -677,14 +699,14 @@ export function FullScreenScoreboard({
         {renderPanel(panelOrder[1], false)}
 
         {/* Switch Serve Flash Pill */}
-        {switchBannerTeam && !isComplete && (
+        {visibleSwitchBannerTeam && (
           <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center px-4">
             <div className="flex items-center gap-2 rounded-full border border-[#D4FF00]/60 bg-[#070B14]/95 px-5 py-2.5 text-xs font-black uppercase tracking-wider text-[#D4FF00] shadow-[0_8px_32px_rgba(0,0,0,0.65)] backdrop-blur-md sm:text-sm">
               <ArrowLeftRight className="h-4 w-4" />
               <span>
                 {serve.isFinalPoint
-                  ? `FINAL POINT • SERVIS TIM ${switchBannerTeam}`
-                  : `GANTI SERVIS → TIM ${switchBannerTeam}`}
+                  ? `FINAL POINT • SERVIS TIM ${visibleSwitchBannerTeam}`
+                  : `GANTI SERVIS → TIM ${visibleSwitchBannerTeam}`}
               </span>
             </div>
           </div>
@@ -730,7 +752,11 @@ export function FullScreenScoreboard({
             <div className="flex justify-center">
               <button
                 type="button"
-                onClick={canEdit ? onFinishMatch : onRequestUnlock}
+                onClick={
+                  canEdit
+                    ? onFinishMatch
+                    : () => void exitFullscreenThen(onRequestUnlock)
+                }
                 className="flex w-full max-w-md items-center justify-center gap-2 rounded-2xl bg-[#D4FF00] px-6 py-3.5 text-sm font-black tracking-wide text-[#070B14] shadow-[0_8px_28px_rgba(212,255,0,0.35)] transition hover:brightness-105 active:scale-[0.98] landscape-compact:py-2.5 sm:text-base"
               >
                 <CheckCircle2 className="h-5 w-5" />

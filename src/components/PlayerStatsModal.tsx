@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import {
   ChevronRight,
   Crown,
@@ -26,6 +26,8 @@ interface PlayerStatsModalProps {
   matches: Match[];
   sessions: Session[];
   scopeLabel: string;
+  loading?: boolean;
+  error?: string | null;
   onSelectPlayer?: (playerId: string) => void;
 }
 
@@ -55,6 +57,7 @@ function winRateColor(winRate: number): {
 }
 
 function SessionTrendChart({ trend }: { trend: SessionTrendPoint[] }) {
+  const gradId = useId();
   const width = 280;
   const height = 96;
   const padX = 22;
@@ -134,7 +137,7 @@ function SessionTrendChart({ trend }: { trend: SessionTrendPoint[] }) {
         aria-label={`Grafik tren AVG dari ${trend.length} sesi`}
       >
         <defs>
-          <linearGradient id="pf-avg-trend-grad" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#D4FF00" stopOpacity="0.28" />
             <stop offset="100%" stopColor="#D4FF00" stopOpacity="0" />
           </linearGradient>
@@ -162,7 +165,7 @@ function SessionTrendChart({ trend }: { trend: SessionTrendPoint[] }) {
         </text>
 
         {/* Area under curve */}
-        <polygon points={areaPoints} fill="url(#pf-avg-trend-grad)" />
+        <polygon points={areaPoints} fill={`url(#${gradId})`} />
 
         {/* Polyline */}
         <polyline
@@ -223,11 +226,21 @@ export function PlayerStatsModal({
   matches,
   sessions,
   scopeLabel,
+  loading = false,
+  error = null,
   onSelectPlayer,
 }: PlayerStatsModalProps) {
   const [activeTab, setActiveTab] = useState<"partners" | "opponents">(
     "partners"
   );
+  const resetKey = `${open ? "1" : "0"}:${playerId ?? ""}`;
+  const [prevResetKey, setPrevResetKey] = useState(resetKey);
+  if (resetKey !== prevResetKey) {
+    setPrevResetKey(resetKey);
+    if (activeTab !== "partners") {
+      setActiveTab("partners");
+    }
+  }
 
   const stats = useMemo(() => {
     if (!playerId) return null;
@@ -276,7 +289,23 @@ export function PlayerStatsModal({
       subtitle={subtitle}
       maxWidthClass="max-w-md landscape-nav:max-w-2xl"
     >
-      {!stats || stats.matchesPlayed === 0 ? (
+      {loading ? (
+        <div className="space-y-3 py-4">
+          <div className="grid grid-cols-3 gap-2">
+            <div className="h-16 animate-pulse rounded-xl bg-white/[0.06]" />
+            <div className="h-16 animate-pulse rounded-xl bg-white/[0.06]" />
+            <div className="h-16 animate-pulse rounded-xl bg-white/[0.06]" />
+          </div>
+          <div className="h-24 animate-pulse rounded-xl bg-white/[0.06]" />
+          <p className="text-center font-mono text-[11px] text-[#94A3B8]">
+            Memuat riwayat pertandingan...
+          </p>
+        </div>
+      ) : error ? (
+        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-6 text-center text-xs font-semibold text-rose-300">
+          {error}
+        </div>
+      ) : !stats || stats.matchesPlayed === 0 ? (
         <div className="rounded-xl border border-white/[0.08] bg-[#070B14] px-4 py-8 text-center text-xs text-[#94A3B8]">
           Belum ada pertandingan selesai untuk pemain ini.
         </div>

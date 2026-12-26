@@ -7,20 +7,43 @@ export class AuthRequiredError extends Error {
   }
 }
 
+const API_TIMEOUT_MS = 15_000;
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw new Error("Koneksi lambat / timeout. Coba lagi.");
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function postJson<T>(url: string, body?: unknown, method: "POST" | "DELETE" = "POST"): Promise<T> {
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     method,
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin",
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 
-  const data = (await res.json().catch(() => ({}))) as {
-    error?: string;
-    code?: string;
-  } & T;
+  let parsed: ({ error?: string; code?: string } & T) | null = null;
+  try {
+    parsed = (await res.json()) as { error?: string; code?: string } & T;
+  } catch {
+    parsed = null;
+  }
 
   if (!res.ok) {
+    const data = parsed ?? ({} as { error?: string; code?: string });
     if (
       res.status === 401 &&
       (data.code === "AUTH_REQUIRED" || data.code === "ADMIN_AUTH_REQUIRED")
@@ -32,7 +55,11 @@ async function postJson<T>(url: string, body?: unknown, method: "POST" | "DELETE
     throw new Error(data.error || "Permintaan gagal. Coba lagi.");
   }
 
-  return data;
+  if (parsed === null) {
+    throw new Error("Respons server tidak valid. Cek koneksi internet.");
+  }
+
+  return parsed;
 }
 
 export async function apiCreateSession(params: {
@@ -49,7 +76,7 @@ export async function apiCreateSession(params: {
 export async function apiGetSessionAuth(
   sessionId: string
 ): Promise<{ unlocked: boolean; pin: string | null }> {
-  const res = await fetch(`/api/sessions/${sessionId}/auth`, {
+  const res = await fetchWithTimeout(`/api/sessions/${sessionId}/auth`, {
     method: "GET",
     credentials: "same-origin",
     cache: "no-store",
@@ -180,7 +207,7 @@ export async function apiSetSessionStatus(
 }
 
 export async function apiCheckAdminAuth(): Promise<boolean> {
-  const res = await fetch("/api/admin/auth", {
+  const res = await fetchWithTimeout("/api/admin/auth", {
     method: "GET",
     credentials: "same-origin",
     cache: "no-store",

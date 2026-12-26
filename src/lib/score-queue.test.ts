@@ -67,4 +67,78 @@ describe("createScoreUpdateQueue", () => {
     expect(attempts).toBe(1);
     expect(queue.hasPending("m1")).toBe(false);
   });
+
+  it("serializes match completion (status: completed) behind in-flight live taps without downgrading status", async () => {
+    const calls: Array<{
+      matchId: string;
+      scoreA: number;
+      scoreB: number;
+      status?: "playing" | "completed";
+    }> = [];
+    let releaseFirst!: () => void;
+
+    const queue = createScoreUpdateQueue(async (item) => {
+      calls.push(item);
+      if (calls.length === 1) {
+        await new Promise<void>((resolve) => {
+          releaseFirst = resolve;
+        });
+      }
+    });
+
+    const pTap1 = queue.enqueue({ matchId: "m1", scoreA: 10, scoreB: 10 });
+    const pTap2 = queue.enqueue({ matchId: "m1", scoreA: 11, scoreB: 10 });
+    const pComplete = queue.enqueue({
+      matchId: "m1",
+      scoreA: 11,
+      scoreB: 10,
+      status: "completed",
+    });
+
+    expect(calls).toHaveLength(1);
+    releaseFirst();
+    await Promise.all([pTap1, pTap2, pComplete]);
+
+    expect(calls).toEqual([
+      { matchId: "m1", scoreA: 10, scoreB: 10 },
+      { matchId: "m1", scoreA: 11, scoreB: 10, status: "completed" },
+    ]);
+    expect(queue.hasPending("m1")).toBe(false);
+  });
+
+  it("does not downgrade a queued completed status if a stray tap arrives before flush", async () => {
+    const calls: Array<{
+      matchId: string;
+      scoreA: number;
+      scoreB: number;
+      status?: "playing" | "completed";
+    }> = [];
+    let releaseFirst!: () => void;
+
+    const queue = createScoreUpdateQueue(async (item) => {
+      calls.push(item);
+      if (calls.length === 1) {
+        await new Promise<void>((resolve) => {
+          releaseFirst = resolve;
+        });
+      }
+    });
+
+    const p1 = queue.enqueue({ matchId: "m1", scoreA: 10, scoreB: 10 });
+    const pComplete = queue.enqueue({
+      matchId: "m1",
+      scoreA: 11,
+      scoreB: 10,
+      status: "completed",
+    });
+    const pStrayTap = queue.enqueue({ matchId: "m1", scoreA: 11, scoreB: 10 });
+
+    releaseFirst();
+    await Promise.all([p1, pComplete, pStrayTap]);
+
+    expect(calls[calls.length - 1]).toMatchObject({
+      matchId: "m1",
+      status: "completed",
+    });
+  });
 });

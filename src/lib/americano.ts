@@ -75,9 +75,26 @@ export function lineupSignature(
   return aKey < bKey ? `${aKey}::${bKey}` : `${bKey}::${aKey}`;
 }
 
+export function createSeededRng(seed: string): () => number {
+  // FNV-1a 32-bit hash -> Mulberry32 PRNG for deterministic tie-breaking across preview & start
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  let state = h >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 export function computePlayerHistories(
   sessionPlayers: SessionPlayer[],
-  matches: Match[]
+  matches: Match[],
+  targetPoints = 21
 ): {
   histories: Map<string, PlayerHistory>;
   partnerCounts: Map<string, number>;
@@ -89,6 +106,9 @@ export function computePlayerHistories(
   const histories = new Map<string, PlayerHistory>();
   const partnerCounts = new Map<string, number>();
   const opponentCounts = new Map<string, number>();
+  const statusByPlayer = new Map(
+    sessionPlayers.map((sp) => [sp.player_id, sp.status])
+  );
 
   for (const sp of sessionPlayers) {
     histories.set(sp.player_id, {
@@ -106,77 +126,88 @@ export function computePlayerHistories(
     });
   }
 
-  const ordered = [...matches].sort((a, b) => a.round_number - b.round_number);
+  // Group matches by round_number so multi-court rounds update played/rested state atomically
+  const matchesByRound = new Map<number, Match[]>();
+  for (const m of matches) {
+    const arr = matchesByRound.get(m.round_number) ?? [];
+    arr.push(m);
+    matchesByRound.set(m.round_number, arr);
+  }
+  const sortedRounds = Array.from(matchesByRound.keys()).sort((a, b) => a - b);
+
   let latestRound = 0;
   let completedMatchesCount = 0;
   let totalTeamPoints = 0;
 
-  for (const m of ordered) {
-    if (m.round_number > latestRound) {
-      latestRound = m.round_number;
+  for (const roundNumber of sortedRounds) {
+    if (roundNumber > latestRound) {
+      latestRound = roundNumber;
     }
+    const roundMatches = matchesByRound.get(roundNumber)!;
+    const playedThisRound = new Set<string>();
 
-    const teamA: [string, string] = [m.team_a_p1, m.team_a_p2];
-    const teamB: [string, string] = [m.team_b_p1, m.team_b_p2];
-    const allFour = [...teamA, ...teamB];
+    for (const m of roundMatches) {
+      const teamA: [string, string] = [m.team_a_p1, m.team_a_p2];
+      const teamB: [string, string] = [m.team_b_p1, m.team_b_p2];
+      const allFour = [...teamA, ...teamB];
 
-    // Partner counts
-    const keyA = pairKey(teamA[0], teamA[1]);
-    const keyB = pairKey(teamB[0], teamB[1]);
-    partnerCounts.set(keyA, (partnerCounts.get(keyA) ?? 0) + 1);
-    partnerCounts.set(keyB, (partnerCounts.get(keyB) ?? 0) + 1);
+      // Partner counts
+      const keyA = pairKey(teamA[0], teamA[1]);
+      const keyB = pairKey(teamB[0], teamB[1]);
+      partnerCounts.set(keyA, (partnerCounts.get(keyA) ?? 0) + 1);
+      partnerCounts.set(keyB, (partnerCounts.get(keyB) ?? 0) + 1);
 
-    // Opponent counts
-    for (const a of teamA) {
-      for (const b of teamB) {
-        const oppKey = pairKey(a, b);
-        opponentCounts.set(oppKey, (opponentCounts.get(oppKey) ?? 0) + 1);
+      // Opponent counts
+      for (const a of teamA) {
+        for (const b of teamB) {
+          const oppKey = pairKey(a, b);
+          opponentCounts.set(oppKey, (opponentCounts.get(oppKey) ?? 0) + 1);
+        }
       }
-    }
 
-    // Track completed match scores for subtle team-strength balancing
-    if (m.status === "completed") {
-      completedMatchesCount += 1;
-      totalTeamPoints += m.score_a + m.score_b;
-    }
-
-    // Update each player's stats
-    for (const pid of allFour) {
-      const h = histories.get(pid);
-      if (!h) continue;
-      const wasPrevRound = h.lastRoundPlayed === m.round_number - 1;
-      h.matchesPlayed += 1;
+      // Track completed match scores for subtle team-strength balancing
       if (m.status === "completed") {
-        h.completedMatches += 1;
-        const isTeamA = pid === teamA[0] || pid === teamA[1];
-        h.totalPoints += isTeamA ? m.score_a : m.score_b;
+        completedMatchesCount += 1;
+        totalTeamPoints += m.score_a + m.score_b;
       }
-      h.consecutivePlayed = wasPrevRound ? h.consecutivePlayed + 1 : 1;
-      if (h.consecutivePlayed >= 2) {
-        h.backToBackCount += 1;
+
+      // Update each player's stats
+      for (const pid of allFour) {
+        playedThisRound.add(pid);
+        const h = histories.get(pid);
+        if (!h) continue;
+        const wasPrevRound =
+          h.lastRoundPlayed > 0 && h.lastRoundPlayed === roundNumber - 1;
+        h.matchesPlayed += 1;
+        if (m.status === "completed") {
+          h.completedMatches += 1;
+          const isTeamA = pid === teamA[0] || pid === teamA[1];
+          h.totalPoints += isTeamA ? m.score_a : m.score_b;
+        }
+        h.consecutivePlayed = wasPrevRound ? h.consecutivePlayed + 1 : 1;
+        if (h.consecutivePlayed >= 2) {
+          h.backToBackCount += 1;
+        }
+        h.consecutiveRested = 0;
+        h.lastRoundPlayed = roundNumber;
+        h.lastPartnerId =
+          pid === teamA[0]
+            ? teamA[1]
+            : pid === teamA[1]
+              ? teamA[0]
+              : pid === teamB[0]
+                ? teamB[1]
+                : teamB[0];
       }
-      h.consecutiveRested = 0;
-      h.lastRoundPlayed = m.round_number;
-      h.lastPartnerId =
-        pid === teamA[0]
-          ? teamA[1]
-          : pid === teamA[1]
-            ? teamA[0]
-            : pid === teamB[0]
-              ? teamB[1]
-              : teamB[0];
     }
 
     // Reset consecutivePlayed & track consecutiveRested for active players who sat out this round
-    const statusByPlayer = new Map(
-      sessionPlayers.map((sp) => [sp.player_id, sp.status])
-    );
     for (const [pid, h] of histories) {
-      if (!allFour.includes(pid) && h.lastRoundPlayed < m.round_number) {
+      if (!playedThisRound.has(pid) && h.lastRoundPlayed < roundNumber) {
         h.consecutivePlayed = 0;
         if (
           statusByPlayer.get(pid) === "active" &&
-          m.round_number >= h.joinedAtRound &&
+          roundNumber >= h.joinedAtRound &&
           h.matchesPlayed > 0
         ) {
           h.consecutiveRested += 1;
@@ -188,10 +219,11 @@ export function computePlayerHistories(
     }
   }
 
+  const neutralFallback = targetPoints > 0 ? targetPoints / 2 : 10.5;
   const overallAvgPoints =
     completedMatchesCount > 0
       ? totalTeamPoints / (completedMatchesCount * 2)
-      : 10.5;
+      : neutralFallback;
 
   return {
     histories,
@@ -208,10 +240,12 @@ interface EvaluatedSplit {
   partnerRepeats: number;
 }
 
-interface BalanceContext {
+export interface BalanceContext {
   enabled: boolean;
   fallbackAvg: number;
+  targetPoints?: number;
   playerPriorAvg?: Record<string, number>;
+  playerPriorMatches?: Record<string, number>;
 }
 
 function getPlayerAvg(
@@ -226,15 +260,22 @@ function getPlayerAvg(
   const hasPrior = typeof priorVal === "number" && Number.isFinite(priorVal);
 
   if (hasPrior) {
-    // Bayesian blend: all-time prior (weight 3) smoothly adapts to today's form
-    return (priorVal * 3 + tp) / (3 + cm);
+    // Hierarchical Bayesian blend: shrink sparse priors (1-2 past matches) toward neutral
+    // while keeping full weight 3 for established players (or when match counts are omitted).
+    const rawPriorMatches = balance.playerPriorMatches?.[pid];
+    const priorWeight =
+      typeof rawPriorMatches === "number" && Number.isFinite(rawPriorMatches)
+        ? Math.min(3, Math.max(0, rawPriorMatches))
+        : 3;
+    const neutralWeight = 3 - priorWeight;
+    return (balance.fallbackAvg * neutralWeight + priorVal * priorWeight + tp) / (3 + cm);
   }
   if (cm === 0) return balance.fallbackAvg;
   // Shrink single-match session noise toward neutral average (weight 2)
   return (balance.fallbackAvg * 2 + tp) / (2 + cm);
 }
 
-function evaluateSplit(
+export function evaluateSplit(
   teamA: [string, string],
   teamB: [string, string],
   histories: Map<string, PlayerHistory>,
@@ -250,9 +291,16 @@ function evaluateSplit(
   const partnerRepeats = pA + pB;
   penalty += partnerRepeats * 100;
 
-  // Strong penalty if exact same partner as their immediately previous match
-  if (histories.get(teamA[0])?.lastPartnerId === teamA[1]) penalty += 45;
-  if (histories.get(teamB[0])?.lastPartnerId === teamB[1]) penalty += 45;
+  // Symmetric penalty if repeating a player's immediately previous partner (order-invariant)
+  const lastPartnerPenalty = (p1: string, p2: string): number => {
+    const p1Same = histories.get(p1)?.lastPartnerId === p2;
+    const p2Same = histories.get(p2)?.lastPartnerId === p1;
+    if (p1Same && p2Same) return 45;
+    if (p1Same || p2Same) return 25;
+    return 0;
+  };
+  penalty += lastPartnerPenalty(teamA[0], teamA[1]);
+  penalty += lastPartnerPenalty(teamB[0], teamB[1]);
 
   // Moderate penalty for repeating opponents
   for (const a of teamA) {
@@ -263,7 +311,7 @@ function evaluateSplit(
   }
 
   // Steep anti-blowout team-balance penalty (active from R1 when prior exists, or after >= 2 matches):
-  // Gentle for small gaps (< 2.0), steep for extreme mismatches (e.g. #1+#2 vs #3+#4),
+  // Normalized to 21-point scale so 16/24/32-point sessions share identical sensitivity,
   // capped at +85 so partner variety (+100) and queue tiers always stay higher priority.
   if (balance.enabled) {
     const teamAStrength =
@@ -272,7 +320,11 @@ function evaluateSplit(
     const teamBStrength =
       getPlayerAvg(teamB[0], histories, balance) +
       getPlayerAvg(teamB[1], histories, balance);
-    const balanceDiff = Math.abs(teamAStrength - teamBStrength);
+    const targetScale =
+      balance.targetPoints && balance.targetPoints > 0
+        ? balance.targetPoints / 21
+        : 1;
+    const balanceDiff = Math.abs(teamAStrength - teamBStrength) / targetScale;
     const linear = balanceDiff * 10;
     const steep = balanceDiff > 2.0 ? (balanceDiff - 2.0) ** 2 * 10 : 0;
     penalty += Math.min(85, linear + steep);
@@ -374,15 +426,22 @@ export function generateNextAmericanoMatch(
   options?: {
     excludeSignatures?: string[];
     rng?: () => number;
+    seedKey?: string;
+    targetPoints?: number;
     playerPriorAvg?: Record<string, number>;
+    playerPriorMatches?: Record<string, number>;
   }
 ): ProposedLineup | null {
   const activePlayers = sessionPlayers.filter((sp) => sp.status === "active");
   if (activePlayers.length < 4) return null;
 
-  const rng = options?.rng ?? Math.random;
+  const rng =
+    options?.rng ??
+    (options?.seedKey ? createSeededRng(options.seedKey) : Math.random);
   const excluded = new Set(options?.excludeSignatures ?? []);
   const playerPriorAvg = options?.playerPriorAvg;
+  const playerPriorMatches = options?.playerPriorMatches;
+  const targetPoints = options?.targetPoints ?? 21;
 
   const {
     histories,
@@ -391,19 +450,23 @@ export function generateNextAmericanoMatch(
     latestRound,
     completedMatchesCount,
     overallAvgPoints,
-  } = computePlayerHistories(sessionPlayers, matches);
+  } = computePlayerHistories(sessionPlayers, matches, targetPoints);
 
   const hasAnyPrior =
     playerPriorAvg !== undefined &&
     activePlayers.some((sp) => {
       const v = playerPriorAvg[sp.player_id];
-      return typeof v === "number" && Number.isFinite(v);
+      const pm = playerPriorMatches?.[sp.player_id];
+      const hasMatches = pm === undefined || (Number.isFinite(pm) && pm > 0);
+      return typeof v === "number" && Number.isFinite(v) && hasMatches;
     });
 
   const balance: BalanceContext = {
     enabled: completedMatchesCount >= 2 || hasAnyPrior,
     fallbackAvg: overallAvgPoints,
+    targetPoints,
     playerPriorAvg,
+    playerPriorMatches,
   };
 
   const nextRound = latestRound + 1;
@@ -463,7 +526,9 @@ export function generateNextAmericanoMatch(
   }
 
   const needed = 4 - mustInclude.length;
-  const cappedBoundary = boundaryPool.slice(0, 8);
+  const boundaryCap =
+    needed <= 1 ? boundaryPool.length : needed === 2 ? 20 : needed === 3 ? 14 : 12;
+  const cappedBoundary = boundaryPool.slice(0, boundaryCap);
   const candidateFours: [string, string, string, string][] = [];
 
   const pick = (start: number, chosen: string[]) => {
@@ -761,9 +826,9 @@ export function generateNextAmericanoMatch(
       allCandidates.push({ lineup: c.lineup, totalScore: c.totalScore });
     }
 
-    // Unblock "Acak Ulang": once primary splits of a locked group are excluded,
-    // append 1-player cross-swaps (for 5+ players) so reshuffling can actually swap who sits out.
-    if (excluded.size > 0 && activePlayers.length >= 5 && !addedAutoMix) {
+    // Unblock "Acak Ulang": once primary (and any strict auto-mix) splits are excluded,
+    // append relaxed 1-player cross-swaps (for 5+ players) so reshuffling keeps exploring fresh groups.
+    if (excluded.size > 0 && activePlayers.length >= 5) {
       const baseSet = new Set(bestPrimaryFour);
       const nonPrimaryActive = ranked.filter((r) => !baseSet.has(r.playerId));
       const reshufflePool =
@@ -775,8 +840,29 @@ export function generateNextAmericanoMatch(
         false,
         reshufflePool
       );
-      allCandidates.push(...reshuffleCrossSwaps);
+      const seenSigs = new Set(allCandidates.map((c) => c.lineup.signature));
+      for (const cand of reshuffleCrossSwaps) {
+        if (!seenSigs.has(cand.lineup.signature)) {
+          seenSigs.add(cand.lineup.signature);
+          allCandidates.push(cand);
+        }
+      }
+      // Also allow swapping against all remaining active players if Tier 2 pool was narrow
+      if (reshufflePool !== nonPrimaryActive && nonPrimaryActive.length > 0) {
+        const extraCrossSwaps = buildCrossSwapCandidates(
+          bestPrimaryFour,
+          false,
+          nonPrimaryActive
+        );
+        for (const cand of extraCrossSwaps) {
+          if (!seenSigs.has(cand.lineup.signature)) {
+            seenSigs.add(cand.lineup.signature);
+            allCandidates.push(cand);
+          }
+        }
+      }
     }
+    void addedAutoMix;
   }
 
   // Prefer a lineup not in excluded signatures (for "Acak Ulang")
@@ -809,7 +895,10 @@ export function getNextUpPreview(
   sessionPlayers: SessionPlayer[],
   matches: Match[],
   options?: {
+    seedKey?: string;
+    targetPoints?: number;
     playerPriorAvg?: Record<string, number>;
+    playerPriorMatches?: Record<string, number>;
   }
 ): NextUpPreview | null {
   const activePlayers = sessionPlayers.filter((sp) => sp.status === "active");
@@ -827,13 +916,18 @@ export function getNextUpPreview(
       : []
   );
 
+  const targetPoints = options?.targetPoints ?? 21;
   const { histories, latestRound } = computePlayerHistories(
     sessionPlayers,
-    matches
+    matches,
+    targetPoints
   );
   const proposed = generateNextAmericanoMatch(sessionPlayers, matches, {
-    rng: () => 0.5,
+    rng: options?.seedKey ? undefined : () => 0.5,
+    seedKey: options?.seedKey,
+    targetPoints,
     playerPriorAvg: options?.playerPriorAvg,
+    playerPriorMatches: options?.playerPriorMatches,
   });
   if (!proposed) return null;
 

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  computePlayerHistories,
+  createSeededRng,
+  evaluateSplit,
   generateNextAmericanoMatch,
   getNextUpPreview,
   lineupSignature,
@@ -1292,6 +1295,366 @@ describe("Standings (Avg Points + MVP Threshold) & WhatsApp Recap", () => {
         (rNext!.teamA.includes("p1") && rNext!.teamA.includes("p2")) ||
         (rNext!.teamB.includes("p1") && rNext!.teamB.includes("p2"));
       expect(repeatedLast).toBe(false);
+    });
+
+    it("applies lastPartnerId penalty symmetrically regardless of player tuple order", () => {
+      const { sessionPlayers } = makePlayers(6);
+      const matches: Match[] = [
+        // R1: p1+p2 vs p3+p4 -> p1.lastPartnerId = p2, p2.lastPartnerId = p1
+        {
+          id: "m1",
+          session_id: "s1",
+          round_number: 1,
+          court_number: 1,
+          team_a_p1: "p1",
+          team_a_p2: "p2",
+          team_b_p1: "p3",
+          team_b_p2: "p4",
+          score_a: 11,
+          score_b: 10,
+          status: "completed",
+          created_at: "",
+          completed_at: "",
+        },
+        // R2: p1+p5 vs p3+p6 -> p1.lastPartnerId becomes p5, while p2 rested so p2.lastPartnerId is STILL p1
+        {
+          id: "m2",
+          session_id: "s1",
+          round_number: 2,
+          court_number: 1,
+          team_a_p1: "p1",
+          team_a_p2: "p5",
+          team_b_p1: "p3",
+          team_b_p2: "p6",
+          score_a: 11,
+          score_b: 10,
+          status: "completed",
+          created_at: "",
+          completed_at: "",
+        },
+      ];
+
+      const { histories, partnerCounts, opponentCounts } = computePlayerHistories(
+        sessionPlayers,
+        matches
+      );
+      const balance = { enabled: false, fallbackAvg: 10.5 };
+
+      const evalAB = evaluateSplit(
+        ["p1", "p2"],
+        ["p3", "p4"],
+        histories,
+        partnerCounts,
+        opponentCounts,
+        balance
+      );
+      const evalBA = evaluateSplit(
+        ["p2", "p1"],
+        ["p4", "p3"],
+        histories,
+        partnerCounts,
+        opponentCounts,
+        balance
+      );
+
+      expect(evalAB.lineup.penalty).toBe(evalBA.lineup.penalty);
+      // Both teamA (p2.lastPartner=p1) and teamB (p4.lastPartner=p3) have one player with back-to-back partner
+      expect(evalAB.lineup.penalty).toBeGreaterThan(200);
+    });
+
+    it("shrinks 1-match playerPriorAvg toward neutral using playerPriorMatches", () => {
+      const { sessionPlayers } = makePlayers(4);
+      // p1=12.5 (20m), p2=15.0 (1 fluke match -> shrinks to (10.5*2+15)/3 = 12.0), p3=12.5 (20m), p4=9.0 (20m).
+      // Without shrinkage: (p1+p3)=25 vs (p2+p4)=24 (diff 1.0, pen 10) beats (p1+p4)=21.5 vs (p2+p3)=27.5 (diff 6.0, pen 85) -> wrongly stacks p1+p3!
+      // With shrinkage: (p1+p4)=21.5 vs (p2+p3)=24.5 (diff 3.0, pen 40) beats (p1+p3)=25 vs (p2+p4)=21 (diff 4.0, pen 80) -> splits p1 & p3!
+      const proposed = generateNextAmericanoMatch(sessionPlayers, [], {
+        rng: () => 0.5,
+        playerPriorAvg: { p1: 12.5, p2: 15.0, p3: 12.5, p4: 9.0 },
+        playerPriorMatches: { p1: 20, p2: 1, p3: 20, p4: 20 },
+      })!;
+
+      const stackedVeterans =
+        (proposed.teamA.includes("p1") && proposed.teamA.includes("p3")) ||
+        (proposed.teamB.includes("p1") && proposed.teamB.includes("p3"));
+      expect(stackedVeterans).toBe(false);
+    });
+
+    it("considers all boundary players when needed === 1 even if boundaryPool > 8", () => {
+      // 13 players: p1, p2, p3 are Tier 0 (joined_at_round = 1), p4..p13 (10 players) are Tier 0 (joined_at_round = 2).
+      // mustInclude = [p1, p2, p3], needed = 1, boundaryPool has 10 players (p4..p13).
+      // Give p1, p2, p3 strong prior (14, 14, 7), and only p13 (index 9 > 8!) has prior 7 to balance teams perfectly.
+      const { sessionPlayers } = makePlayers(13);
+      const adjusted = sessionPlayers.map((sp, idx) =>
+        idx >= 3 ? { ...sp, joined_at_round: 2 } : sp
+      );
+      const priorAvg: Record<string, number> = {
+        p1: 14,
+        p2: 14,
+        p3: 7,
+      };
+      for (let i = 4; i <= 12; i++) priorAvg[`p${i}`] = 16; // terrible balance
+      priorAvg["p13"] = 7; // perfect balance: (14+7) vs (14+7) = 0 diff!
+
+      const proposed = generateNextAmericanoMatch(adjusted, [], {
+        rng: () => 0.5,
+        playerPriorAvg: priorAvg,
+      })!;
+
+      expect([...proposed.teamA, ...proposed.teamB]).toContain("p13");
+    });
+
+    it("matches getNextUpPreview and generateNextAmericanoMatch deterministically when sharing seedKey", () => {
+      const { sessionPlayers } = makePlayers(9);
+      const r1: Match = {
+        id: "m1",
+        session_id: "s1",
+        round_number: 1,
+        court_number: 1,
+        team_a_p1: "p1",
+        team_a_p2: "p2",
+        team_b_p1: "p3",
+        team_b_p2: "p4",
+        score_a: 12,
+        score_b: 9,
+        status: "completed",
+        created_at: "",
+        completed_at: "",
+      };
+
+      const seedKey = "sess-abc:2";
+      const preview = getNextUpPreview(sessionPlayers, [r1], { seedKey })!;
+      const actual = generateNextAmericanoMatch(sessionPlayers, [r1], {
+        seedKey,
+      })!;
+
+      expect(preview.nextPlayers.map((p) => p.playerId).sort()).toEqual(
+        [...actual.teamA, ...actual.teamB].sort()
+      );
+      // Verify createSeededRng produces numbers in [0, 1) reproducibly
+      const rng1 = createSeededRng(seedKey);
+      const rng2 = createSeededRng(seedKey);
+      expect([rng1(), rng1(), rng1()]).toEqual([rng2(), rng2(), rng2()]);
+    });
+
+    it("does not corrupt consecutivePlayed in computePlayerHistories when 2 courts exist in the same round", () => {
+      const { sessionPlayers } = makePlayers(8);
+      const matches: Match[] = [
+        {
+          id: "r1c1",
+          session_id: "s1",
+          round_number: 1,
+          court_number: 1,
+          team_a_p1: "p1",
+          team_a_p2: "p2",
+          team_b_p1: "p3",
+          team_b_p2: "p4",
+          score_a: 11,
+          score_b: 10,
+          status: "completed",
+          created_at: "",
+          completed_at: "",
+        },
+        {
+          id: "r1c2",
+          session_id: "s1",
+          round_number: 1,
+          court_number: 2,
+          team_a_p1: "p5",
+          team_a_p2: "p6",
+          team_b_p1: "p7",
+          team_b_p2: "p8",
+          score_a: 11,
+          score_b: 10,
+          status: "completed",
+          created_at: "",
+          completed_at: "",
+        },
+        {
+          id: "r2c1",
+          session_id: "s1",
+          round_number: 2,
+          court_number: 1,
+          team_a_p1: "p1",
+          team_a_p2: "p3",
+          team_b_p1: "p2",
+          team_b_p2: "p4",
+          score_a: 11,
+          score_b: 10,
+          status: "completed",
+          created_at: "",
+          completed_at: "",
+        },
+        {
+          id: "r2c2",
+          session_id: "s1",
+          round_number: 2,
+          court_number: 2,
+          team_a_p1: "p5",
+          team_a_p2: "p7",
+          team_b_p1: "p6",
+          team_b_p2: "p8",
+          score_a: 11,
+          score_b: 10,
+          status: "completed",
+          created_at: "",
+          completed_at: "",
+        },
+      ];
+
+      const { histories } = computePlayerHistories(sessionPlayers, matches);
+      // Every player played both Round 1 and Round 2, so all 8 must have consecutivePlayed === 2 and consecutiveRested === 0
+      for (const sp of sessionPlayers) {
+        const h = histories.get(sp.player_id)!;
+        expect(h.consecutivePlayed).toBe(2);
+        expect(h.backToBackCount).toBe(1);
+        expect(h.consecutiveRested).toBe(0);
+      }
+    });
+
+    it("allows Acak Ulang to expand into relaxed cross-swaps even on a 9-player auto-mix round", () => {
+      const { sessionPlayers } = makePlayers(9);
+      // R1: p5,p6,p7,p9 play; R2: p1,p2,p3,p4 play; R3: p5,p6,p7,p8 play (p9 rested R2+R3 -> roundsWaited=3!).
+      // At R4:
+      //   p9: Tier 1, roundsWaited=3, matches=1 -> mustInclude!
+      //   p1,p2,p3,p4: Tier 1, roundsWaited=2, matches=1 (4 players, need 3 -> 4 primary groups = 12 splits; overlapTwoAgo = 3!)
+      //   p5,p6,p7: Tier 2, matches=2 (BLOCKED by strict spread guard incoming.matches(2) > dropped.matches(1)!)
+      //   p8: Tier 2, matches=1 (ONLY 1 eligible incoming for strict auto-mix -> only 3*1*3 = 9 strict auto-mix splits!)
+      // Total strict + primary = 12 + 9 = 21 splits (all containing p8 or none from {p5,p6,p7}).
+      // With relaxed reshuffle appended even when addedAutoMix=true, Acak Ulang can pull p5/p6/p7 once the 21 are exhausted!
+      const matches: Match[] = [
+        {
+          id: "m1",
+          session_id: "s1",
+          round_number: 1,
+          court_number: 1,
+          team_a_p1: "p5",
+          team_a_p2: "p6",
+          team_b_p1: "p7",
+          team_b_p2: "p9",
+          score_a: 11,
+          score_b: 10,
+          status: "completed",
+          created_at: "",
+          completed_at: "",
+        },
+        {
+          id: "m2",
+          session_id: "s1",
+          round_number: 2,
+          court_number: 1,
+          team_a_p1: "p1",
+          team_a_p2: "p2",
+          team_b_p1: "p3",
+          team_b_p2: "p4",
+          score_a: 11,
+          score_b: 10,
+          status: "completed",
+          created_at: "",
+          completed_at: "",
+        },
+        {
+          id: "m3",
+          session_id: "s1",
+          round_number: 3,
+          court_number: 1,
+          team_a_p1: "p5",
+          team_a_p2: "p6",
+          team_b_p1: "p7",
+          team_b_p2: "p8",
+          score_a: 11,
+          score_b: 10,
+          status: "completed",
+          created_at: "",
+          completed_at: "",
+        },
+      ];
+      const excluded: string[] = [];
+      for (let i = 0; i < 25; i++) {
+        const p = generateNextAmericanoMatch(sessionPlayers, matches, {
+          excludeSignatures: excluded,
+          rng: () => 0.3,
+        })!;
+        excluded.push(p.signature);
+      }
+      // Without relaxed reshuffle fallback on auto-mix rounds, signatures wrap at <= 21!
+      expect(new Set(excluded).size).toBe(25);
+    });
+
+    it("maintains fairness invariants across 4, 5, 6, 7, 8, 9, 10, and 12 players over 12 rounds (and 16/21/24/32 target points)", () => {
+      const playerCounts = [4, 5, 6, 7, 8, 9, 10, 12];
+      const targets = [16, 21, 24, 32];
+
+      for (const n of playerCounts) {
+        const targetPoints = targets[n % targets.length];
+        const { sessionPlayers } = makePlayers(n);
+        const matches: Match[] = [];
+        const playCount = new Map<string, number>(
+          sessionPlayers.map((sp) => [sp.player_id, 0])
+        );
+        const streak = new Map<string, number>(
+          sessionPlayers.map((sp) => [sp.player_id, 0])
+        );
+        let maxStreakSeen = 0;
+
+        for (let round = 1; round <= 12; round++) {
+          const seedKey = `stress-${n}:${round}`;
+          const preview = getNextUpPreview(sessionPlayers, matches, {
+            seedKey,
+            targetPoints,
+          })!;
+          const proposed = generateNextAmericanoMatch(sessionPlayers, matches, {
+            seedKey,
+            targetPoints,
+          })!;
+
+          expect(preview).not.toBeNull();
+          expect(proposed).not.toBeNull();
+
+          const four = [...proposed.teamA, ...proposed.teamB];
+          expect(new Set(four).size).toBe(4);
+          // Preview and actual start must agree on the exact 4 players when sharing seedKey
+          expect(preview.nextPlayers.map((p) => p.playerId).sort()).toEqual(
+            [...four].sort()
+          );
+
+          const playedSet = new Set(four);
+          for (const sp of sessionPlayers) {
+            if (playedSet.has(sp.player_id)) {
+              playCount.set(sp.player_id, (playCount.get(sp.player_id) ?? 0) + 1);
+              const nextStreak = (streak.get(sp.player_id) ?? 0) + 1;
+              streak.set(sp.player_id, nextStreak);
+              if (nextStreak > maxStreakSeen) maxStreakSeen = nextStreak;
+            } else {
+              streak.set(sp.player_id, 0);
+            }
+          }
+
+          const scoreA = Math.ceil(targetPoints / 2);
+          const scoreB = targetPoints - scoreA;
+          matches.push({
+            id: `s-${n}-r${round}`,
+            session_id: `stress-${n}`,
+            round_number: round,
+            court_number: 1,
+            team_a_p1: proposed.teamA[0],
+            team_a_p2: proposed.teamA[1],
+            team_b_p1: proposed.teamB[0],
+            team_b_p2: proposed.teamB[1],
+            score_a: scoreA,
+            score_b: scoreB,
+            status: "completed",
+            created_at: "",
+            completed_at: "",
+          });
+        }
+
+        const counts = Array.from(playCount.values());
+        const spread = Math.max(...counts) - Math.min(...counts);
+        expect(spread).toBeLessThanOrEqual(1);
+        if (n >= 6) {
+          expect(maxStreakSeen).toBeLessThanOrEqual(2);
+        }
+      }
     });
   });
 });

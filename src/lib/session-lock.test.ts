@@ -71,6 +71,21 @@ describe("getSessionLockState", () => {
     expect(state.isLocked).toBe(true);
     expect(state.inGracePeriod).toBe(false);
   });
+
+  it("fails closed (locked) when a completed session has invalid/missing timestamps", () => {
+    const state = getSessionLockState(
+      {
+        status: "completed",
+        completed_at: null,
+        played_at: "invalid-date",
+      },
+      baseTime
+    );
+    expect(state.isCompleted).toBe(true);
+    expect(state.isLocked).toBe(true);
+    expect(state.inGracePeriod).toBe(false);
+    expect(state.lockDeadline).toBeNull();
+  });
 });
 
 describe("computeMatchHighlights", () => {

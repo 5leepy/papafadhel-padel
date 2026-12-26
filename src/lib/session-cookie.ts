@@ -67,7 +67,13 @@ export function decryptAuthCookie(
       decipher.final(),
     ]);
     const parsed = JSON.parse(decrypted.toString("utf8")) as AuthCookiePayload;
-    if (!parsed || typeof parsed !== "object" || typeof parsed.sessions !== "object") {
+    if (
+      !parsed ||
+      typeof parsed !== "object" ||
+      !parsed.sessions ||
+      typeof parsed.sessions !== "object" ||
+      Array.isArray(parsed.sessions)
+    ) {
       return null;
     }
     return parsed;

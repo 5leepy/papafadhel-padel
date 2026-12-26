@@ -2,6 +2,7 @@ export interface ScoreUpdateItem {
   matchId: string;
   scoreA: number;
   scoreB: number;
+  status?: "playing" | "completed";
 }
 
 interface PendingWaiter {
@@ -59,7 +60,15 @@ export function createScoreUpdateQueue(
     return new Promise<void>((resolve, reject) => {
       const existing = states.get(item.matchId);
       if (existing && existing.inFlight) {
-        existing.queued = item;
+        // Never downgrade a queued "completed" transition back to a plain live tap
+        const preservedStatus =
+          existing.queued?.status === "completed" && item.status !== "completed"
+            ? "completed"
+            : item.status;
+        existing.queued =
+          preservedStatus !== undefined
+            ? { ...item, status: preservedStatus }
+            : item;
         existing.waiters.push({ resolve, reject });
         return;
       }

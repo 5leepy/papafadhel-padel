@@ -41,7 +41,34 @@ export function SwapPlayersModal({
     initialTeamB[0],
     initialTeamB[1],
   ]);
+  const [prevOpen, setPrevOpen] = useState(open);
   const [saving, setSaving] = useState(false);
+
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) {
+      setSlots([
+        initialTeamA[0],
+        initialTeamA[1],
+        initialTeamB[0],
+        initialTeamB[1],
+      ]);
+    }
+  }
+
+  // Ensure current on-court players remain selectable even if toggled paused/left mid-match
+  const selectablePlayerIds = (() => {
+    const ids = new Set<string>(activePlayers.map((sp) => sp.player_id));
+    for (const id of [
+      initialTeamA[0],
+      initialTeamA[1],
+      initialTeamB[0],
+      initialTeamB[1],
+    ]) {
+      ids.add(id);
+    }
+    return Array.from(ids);
+  })();
 
   const hasDuplicates = new Set(slots).size !== 4;
 
@@ -104,14 +131,14 @@ export function SwapPlayersModal({
                 >
                   <Select.Popup className="max-h-[min(15rem,var(--available-height))] min-w-[var(--anchor-width)] overflow-y-auto rounded-xl border border-white/15 bg-[#0F1624] p-1 text-white shadow-2xl outline-none transition-all duration-150 data-starting-style:scale-95 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0">
                     <Select.List className="space-y-0.5">
-                      {activePlayers.map((sp) => (
+                      {selectablePlayerIds.map((playerId) => (
                         <Select.Item
-                          key={sp.player_id}
-                          value={sp.player_id}
+                          key={playerId}
+                          value={playerId}
                           className="flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-sm font-semibold text-[#E2E8F0] outline-none data-highlighted:bg-[#162033] data-highlighted:text-white data-selected:text-[#D4FF00]"
                         >
                           <Select.ItemText>
-                            {getPlayerName(sp.player_id)}
+                            {getPlayerName(playerId)}
                           </Select.ItemText>
                           <Select.ItemIndicator>
                             <Check className="h-3.5 w-3.5 text-[#D4FF00]" />

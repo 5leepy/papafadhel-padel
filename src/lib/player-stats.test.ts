@@ -221,4 +221,37 @@ describe("computePlayerProfileStats", () => {
     expect(stats.sessionTrend.map((t) => t.sessionId)).toEqual(["s1", "s2", "s3"]);
     expect(stats.sessionTrend.map((t) => t.avgPoints)).toEqual([9, 12, 15]);
   });
+
+  it("does not interleave rounds across two sessions on the same played_at date", () => {
+    const morning: Session = {
+      ...makeSession("s-morning", "2026-12-20", "Sesi Pagi"),
+      created_at: "2026-12-20T07:00:00Z",
+    };
+    const night: Session = {
+      ...makeSession("s-night", "2026-12-20", "Sesi Malam"),
+      created_at: "2026-12-20T19:00:00Z",
+    };
+
+    // Morning: R1 Win, R2 Loss
+    // Night:   R1 Win, R2 Win
+    // True chronological order: Morning R1 (W), Morning R2 (L), Night R1 (W), Night R2 (W) -> W2 streak!
+    // Buggy interleaved order:  Morning R1 (W), Night R1 (W), Morning R2 (L), Night R2 (W) -> no streak!
+    const stats = computePlayerProfileStats({
+      playerId: "p1",
+      players,
+      sessions: [night, morning],
+      matches: [
+        makeMatch("m1", "s-morning", 1, ["p1", "p2"], ["p3", "p4"], 14, 7),
+        makeMatch("m2", "s-morning", 2, ["p1", "p2"], ["p3", "p4"], 7, 14),
+        makeMatch("m3", "s-night", 1, ["p1", "p2"], ["p3", "p4"], 15, 6),
+        makeMatch("m4", "s-night", 2, ["p1", "p2"], ["p3", "p4"], 13, 8),
+      ],
+    })!;
+
+    expect(stats.currentStreak).toEqual({ type: "W", count: 2 });
+    expect(stats.sessionTrend.map((t) => t.sessionId)).toEqual([
+      "s-morning",
+      "s-night",
+    ]);
+  });
 });

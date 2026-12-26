@@ -35,8 +35,21 @@ export function createRateLimiter(options: RateLimiterOptions) {
     return { allowed: true, retryAfterMs: 0 };
   };
 
+  const PRUNE_THRESHOLD = 500;
+  const pruneExpired = (now: number) => {
+    if (store.size < PRUNE_THRESHOLD) return;
+    for (const [k, v] of store) {
+      const lockExpired = v.lockedUntil !== null && now >= v.lockedUntil;
+      const windowExpired = v.lockedUntil === null && now - v.windowStart > windowMs;
+      if (lockExpired || windowExpired) {
+        store.delete(k);
+      }
+    }
+  };
+
   const recordFailure = (key: string) => {
     const now = getNow();
+    pruneExpired(now);
     const entry = store.get(key);
     if (!entry || now - entry.windowStart > windowMs) {
       store.set(key, {
@@ -59,7 +72,9 @@ export function createRateLimiter(options: RateLimiterOptions) {
     store.delete(key);
   };
 
-  return { check, recordFailure, reset };
+  const size = () => store.size;
+
+  return { check, recordFailure, reset, size };
 }
 
 export const pinRateLimiter = createRateLimiter({
@@ -69,10 +84,21 @@ export const pinRateLimiter = createRateLimiter({
 });
 
 export function getClientIp(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
+  const vercelForwarded = request.headers.get("x-vercel-forwarded-for");
+  if (vercelForwarded) {
+    const first = vercelForwarded.split(",")[0]?.trim();
     if (first) return first;
   }
-  return request.headers.get("x-real-ip")?.trim() || "local";
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
+  const forwarded = request.headers.get("x-forwarded-for");
+  if (forwarded) {
+    const parts = forwarded
+      .split(",")
+      .map((part) => part.trim())
+      .filter(Boolean);
+    const rightmost = parts[parts.length - 1];
+    if (rightmost) return rightmost;
+  }
+  return "local";
 }

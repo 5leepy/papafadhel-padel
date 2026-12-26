@@ -49,8 +49,12 @@ export async function POST(
   }
 
   try {
-    const body = (await request.json()) as { pin?: string };
-    const pin = body.pin?.trim() ?? "";
+    const raw = (await request.json()) as unknown;
+    const body =
+      raw && typeof raw === "object" && !Array.isArray(raw)
+        ? (raw as { pin?: unknown })
+        : {};
+    const pin = typeof body.pin === "string" ? body.pin.trim() : "";
     if (!pin) {
       return NextResponse.json(
         { error: "Masukkan PIN sesi terlebih dahulu." },

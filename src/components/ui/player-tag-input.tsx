@@ -8,6 +8,7 @@ import { mergePlayerNames } from "@/lib/format";
 interface PlayerTagInputProps {
   value: string[];
   onChange: (next: string[]) => void;
+  onDraftChange?: (draft: string) => void;
   suggestions?: string[];
   placeholder?: string;
   className?: string;
@@ -16,6 +17,7 @@ interface PlayerTagInputProps {
 export function PlayerTagInput({
   value,
   onChange,
+  onDraftChange,
   suggestions = [],
   placeholder = "Ketik nama, koma atau Enter...",
   className,
@@ -24,12 +26,17 @@ export function PlayerTagInput({
   const [focused, setFocused] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const updateDraft = (nextDraft: string) => {
+    setDraft(nextDraft);
+    onDraftChange?.(nextDraft);
+  };
+
   const commitDraft = (raw: string) => {
     const next = mergePlayerNames(value, raw);
     if (next !== value) {
       onChange(next);
     }
-    setDraft("");
+    updateDraft("");
   };
 
   const removeTag = (name: string) => {
@@ -94,7 +101,7 @@ export function PlayerTagInput({
             if (val.includes(",")) {
               commitDraft(val);
             } else {
-              setDraft(val);
+              updateDraft(val);
             }
           }}
           onKeyDown={(e) => {

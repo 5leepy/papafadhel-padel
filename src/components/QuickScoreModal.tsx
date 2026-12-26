@@ -28,8 +28,17 @@ export function QuickScoreModal({
   onSubmit,
 }: QuickScoreModalProps) {
   const [selectedA, setSelectedA] = useState<number>(initialScoreA);
+  const [prevOpen, setPrevOpen] = useState(open);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) {
+      setSelectedA(initialScoreA);
+      setErrorMsg(null);
+    }
+  }
 
   const scoreB = Math.max(0, targetPoints - selectedA);
   const options = Array.from({ length: targetPoints + 1 }, (_, i) => i);

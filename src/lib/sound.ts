@@ -4,16 +4,23 @@ let audioCtx: AudioContext | null = null;
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === "undefined") return null;
+  if (audioCtx && audioCtx.state === "closed") {
+    audioCtx = null;
+  }
   if (!audioCtx) {
     const Ctx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext })
         .webkitAudioContext;
     if (!Ctx) return null;
-    audioCtx = new Ctx();
+    try {
+      audioCtx = new Ctx();
+    } catch {
+      return null;
+    }
   }
   if (audioCtx.state === "suspended") {
-    void audioCtx.resume();
+    audioCtx.resume().catch(() => {});
   }
   return audioCtx;
 }
@@ -46,22 +53,26 @@ function playTone(
   const ctx = getAudioContext();
   if (!ctx) return;
 
-  const start = ctx.currentTime + delaySec;
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
+  try {
+    const start = ctx.currentTime + delaySec;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
 
-  osc.type = type;
-  osc.frequency.setValueAtTime(freq, start);
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, start);
 
-  gain.gain.setValueAtTime(0.001, start);
-  gain.gain.exponentialRampToValueAtTime(volume, start + 0.01);
-  gain.gain.exponentialRampToValueAtTime(0.001, start + durationSec);
+    gain.gain.setValueAtTime(0.001, start);
+    gain.gain.exponentialRampToValueAtTime(volume, start + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + durationSec);
 
-  osc.connect(gain);
-  gain.connect(ctx.destination);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
 
-  osc.start(start);
-  osc.stop(start + durationSec + 0.02);
+    osc.start(start);
+    osc.stop(start + durationSec + 0.02);
+  } catch {
+    // Ignore transient Web Audio state errors on mobile browsers
+  }
 }
 
 export function playScoreSound(team: "A" | "B", delta: 1 | -1) {

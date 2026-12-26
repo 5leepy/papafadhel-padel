@@ -23,7 +23,8 @@ const SLOT_LABELS: Record<TimeOfDaySlot, string> = {
  * - malam: 19:00 - 04:59
  */
 export function getWibTimeSlot(date: Date = new Date()): TimeOfDaySlot {
-  const rawHour = Number(WIB_HOUR_FORMATTER.format(date));
+  const safeDate = Number.isNaN(date.getTime()) ? new Date() : date;
+  const rawHour = Number(WIB_HOUR_FORMATTER.format(safeDate));
   const hour = Number.isNaN(rawHour) ? 0 : rawHour % 24;
 
   if (hour >= 5 && hour <= 10) return "pagi";
@@ -89,8 +90,9 @@ export function generateCreativeSessionTitle(
   options: GenerateSessionTitleOptions = {}
 ): string {
   const { date = new Date(), previousTitle, random = Math.random } = options;
-  const slot = getWibTimeSlot(date);
-  const day = formatDateWib(date, { weekday: "long" });
+  const safeDate = Number.isNaN(date.getTime()) ? new Date() : date;
+  const slot = getWibTimeSlot(safeDate);
+  const day = formatDateWib(safeDate, { weekday: "long" });
   const candidates = getSlotCandidates(slot, day);
   const normalizedPrev = previousTitle?.trim();
   const filtered = normalizedPrev
@@ -98,7 +100,10 @@ export function generateCreativeSessionTitle(
     : candidates;
   const pool = filtered.length > 0 ? filtered : candidates;
 
-  const rawIndex = Math.floor(random() * pool.length);
+  const rawRandom = random();
+  const rawIndex = Number.isFinite(rawRandom)
+    ? Math.floor(rawRandom * pool.length)
+    : 0;
   const index = Math.min(pool.length - 1, Math.max(0, rawIndex));
   return pool[index];
 }

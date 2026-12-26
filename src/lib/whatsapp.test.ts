@@ -38,4 +38,33 @@ describe("formatWhatsAppRecap", () => {
     });
     expect(recap).toContain("📅 -");
   });
+
+  it("displays Mexicano mode label and includes draws when draws > 0", () => {
+    const recap = formatWhatsAppRecap({
+      session: { ...makeSession("2026-12-04T12:00:00Z"), mode: "mexicano", target_points: 20 },
+      standings: [
+        {
+          playerId: "p1",
+          name: "Fadhel",
+          avatarColor: "#D4FF00",
+          status: "active",
+          matchesPlayed: 2,
+          wins: 1,
+          draws: 1,
+          losses: 0,
+          pointsFor: 22,
+          pointsAgainst: 18,
+          pointDiff: 4,
+          avgPoints: 11,
+          winRate: 50,
+          isMvpEligible: true,
+          isMvp: true,
+        },
+      ],
+      matches: [],
+      minMatchesForMvp: 2,
+    });
+    expect(recap).toContain("Mexicano 20 Poin");
+    expect(recap).toContain("1W-1D-0L");
+  });
 });

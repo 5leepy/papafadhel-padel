@@ -20,17 +20,21 @@ export function formatWhatsAppRecap(params: {
   const mvp = standings.find((s) => s.isMvp);
   const medals = ["🥇", "🥈", "🥉"];
 
+  const modeLabel = session.mode === "mexicano" ? "Mexicano" : "Americano";
+  const formatWld = (wins: number, draws: number, losses: number) =>
+    draws > 0 ? `${wins}W-${draws}D-${losses}L` : `${wins}W-${losses}L`;
+
   const lines: string[] = [
     `🎾 *PAPAFADHEL — REKAP SESI*`,
     `📌 *${session.title}*`,
     `📅 ${dateStr}`,
-    `⚡ Americano ${session.target_points} Poin • ${completedCount} Ronde`,
+    `⚡ ${modeLabel} ${session.target_points} Poin • ${completedCount} Ronde`,
     "",
   ];
 
   if (mvp) {
     lines.push(
-      `🏆 *MVP SESI:* ${mvp.name} (Avg *${mvp.avgPoints.toFixed(1)}* pts • ${mvp.wins}W-${mvp.losses}L)`
+      `🏆 *MVP SESI:* ${mvp.name} (Avg *${mvp.avgPoints.toFixed(1)}* pts • ${formatWld(mvp.wins, mvp.draws, mvp.losses)})`
     );
     lines.push("");
   }
@@ -43,7 +47,7 @@ export function formatWhatsAppRecap(params: {
     const mvpTag = s.isMvp ? " 👑" : "";
     const diffSign = s.pointDiff > 0 ? `+${s.pointDiff}` : `${s.pointDiff}`;
     lines.push(
-      `${rank} *${s.name}*${mvpTag} — Avg *${s.avgPoints.toFixed(1)}* | ${s.pointsFor} pts (${diffSign}) | ${s.wins}W-${s.losses}L (${s.matchesPlayed}x)`
+      `${rank} *${s.name}*${mvpTag} — Avg *${s.avgPoints.toFixed(1)}* | ${s.pointsFor} pts (${diffSign}) | ${formatWld(s.wins, s.draws, s.losses)} (${s.matchesPlayed}x)`
     );
   });
 

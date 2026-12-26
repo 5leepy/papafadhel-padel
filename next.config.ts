@@ -6,7 +6,7 @@ if (supabaseUrl) {
   try {
     const parsed = new URL(supabaseUrl);
     const wsProtocol = parsed.protocol === "https:" ? "wss:" : "ws:";
-    supabaseConnectOrigins = `${parsed.origin} ${wsProtocol}//${parsed.host} ${supabaseConnectOrigins}`;
+    supabaseConnectOrigins = `${parsed.origin} ${wsProtocol}//${parsed.host}`;
   } catch {
     // Fallback to wildcard Supabase origins
   }

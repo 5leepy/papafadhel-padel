@@ -49,4 +49,13 @@ describe("generateCreativeSessionTitle", () => {
     expect(second).not.toBe(first);
     expect(second.trim().length).toBeGreaterThan(4);
   });
+
+  it("safely handles invalid Date and NaN random output", () => {
+    const title = generateCreativeSessionTitle({
+      date: new Date("invalid"),
+      random: () => Number.NaN,
+    });
+    expect(typeof title).toBe("string");
+    expect(title.trim().length).toBeGreaterThan(4);
+  });
 });

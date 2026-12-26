@@ -88,6 +88,16 @@ export function AdminPanelModal({
   const [showNewAdminPin, setShowNewAdminPin] = useState(false);
   const [updatingAdminPin, setUpdatingAdminPin] = useState(false);
   const [lockingAdmin, setLockingAdmin] = useState(false);
+  const [checkingAuth, setCheckingAuth] = useState(false);
+  const [prevOpen, setPrevOpen] = useState(open);
+
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) {
+      setIsUnlocked(false);
+      setCheckingAuth(true);
+    }
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -96,7 +106,12 @@ export function AdminPanelModal({
       .then((ok) => {
         if (active) setIsUnlocked(ok);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active) setIsUnlocked(false);
+      })
+      .finally(() => {
+        if (active) setCheckingAuth(false);
+      });
     return () => {
       active = false;
     };
@@ -123,6 +138,7 @@ export function AdminPanelModal({
   }, [sessions, sessionSearchQuery]);
 
   const resetTransientStates = () => {
+    setIsUnlocked(false);
     setAdminPin("");
     setShowPin(false);
     setSearchQuery("");
@@ -379,7 +395,14 @@ export function AdminPanelModal({
       }
       maxWidthClass="max-w-lg landscape-nav:max-w-2xl"
     >
-      {!isUnlocked ? (
+      {checkingAuth ? (
+        <div className="space-y-3 py-6 text-center">
+          <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-white/15 border-t-[#D4FF00]" />
+          <p className="font-mono text-xs text-[#94A3B8]">
+            Memeriksa sesi admin...
+          </p>
+        </div>
+      ) : !isUnlocked ? (
         <form onSubmit={handleUnlock} className="space-y-4">
           <div>
             <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-[#CBD5E1]">
@@ -390,7 +413,6 @@ export function AdminPanelModal({
               <input
                 type={showPin ? "text" : "password"}
                 inputMode="numeric"
-                pattern="[0-9]*"
                 autoComplete="current-password"
                 enterKeyHint="done"
                 autoFocus

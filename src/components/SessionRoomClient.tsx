@@ -74,14 +74,27 @@ import { createScoreUpdateQueue } from "@/lib/score-queue";
 import { applyMatchRealtimeEvent } from "@/lib/realtime-patch";
 import { purgeLegacyLocalStoragePins } from "@/lib/pin-storage";
 import { ModalDialog } from "./ModalDialog";
-import { QuickScoreModal } from "./QuickScoreModal";
 import { ScoringInfoModal } from "./ScoringInfoModal";
 import { SessionRecapHero } from "./SessionRecapHero";
 import { PinUnlockSheet } from "./session/PinUnlockSheet";
-import { SessionSettingsSheet } from "./session/SessionSettingsSheet";
-import { SwapPlayersModal } from "./session/SwapPlayersModal";
 import { AnimatedBottomTabs } from "./ui/animated-tabs";
 import { LeaderboardPodium } from "./ui/leaderboard-podium";
+
+const QuickScoreModal = dynamic(
+  () => import("./QuickScoreModal").then((m) => m.QuickScoreModal),
+  { ssr: false }
+);
+const SessionSettingsSheet = dynamic(
+  () =>
+    import("./session/SessionSettingsSheet").then(
+      (m) => m.SessionSettingsSheet
+    ),
+  { ssr: false }
+);
+const SwapPlayersModal = dynamic(
+  () => import("./session/SwapPlayersModal").then((m) => m.SwapPlayersModal),
+  { ssr: false }
+);
 
 const AdminReopenModal = dynamic(
   () => import("./AdminReopenModal").then((m) => m.AdminReopenModal),
@@ -121,6 +134,7 @@ interface SessionRoomClientProps {
   initialSessionPlayers: SessionPlayer[];
   initialMatches: Match[];
   initialPlayerPriorAvg?: Record<string, number>;
+  initialPlayerPriorMatches?: Record<string, number>;
 }
 
 type TabKey = "court" | "standings" | "players" | "history";
@@ -131,6 +145,7 @@ export function SessionRoomClient({
   initialSessionPlayers,
   initialMatches,
   initialPlayerPriorAvg = {},
+  initialPlayerPriorMatches = {},
 }: SessionRoomClientProps) {
   const router = useRouter();
   const [session, setSession] = useState<Session>(initialSession);
@@ -187,7 +202,22 @@ export function SessionRoomClient({
     team: "A" | "B";
     x: number;
     y: number;
+    pointerId: number;
   } | null>(null);
+  const busyLockRef = useRef<string | null>(null);
+  const mountedRef = useRef(true);
+  const sessionIdRef = useRef(initialSession.id);
+
+  useEffect(() => {
+    sessionIdRef.current = session.id;
+  }, [session.id]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const showToast = useCallback(
     (msg: string, type: "success" | "error" = "success") => {
@@ -201,34 +231,52 @@ export function SessionRoomClient({
   );
 
   const refreshSeqRef = useRef(0);
+  const hasSubscribedOnceRef = useRef(false);
   const lastConfirmedMatchesRef = useRef<Match[]>(initialMatches);
-  const scoreQueueRef = useRef(
-    createScoreUpdateQueue(async ({ matchId, scoreA, scoreB }) => {
-      await apiUpdateMatchScore({
-        sessionId: initialSession.id,
-        matchId,
-        scoreA,
-        scoreB,
-      });
-    })
+  const scoreQueueRef = useRef<ReturnType<typeof createScoreUpdateQueue> | null>(
+    null
   );
+  const getScoreQueue = useCallback(() => {
+    if (!scoreQueueRef.current) {
+      scoreQueueRef.current = createScoreUpdateQueue(
+        async ({ matchId, scoreA, scoreB, status }) => {
+          await apiUpdateMatchScore({
+            sessionId: sessionIdRef.current,
+            matchId,
+            scoreA,
+            scoreB,
+            status,
+          });
+        }
+      );
+    }
+    return scoreQueueRef.current;
+  }, []);
 
   const refreshSession = useCallback(async () => {
     const seq = ++refreshSeqRef.current;
     try {
-      const bundle = await fetchSessionBundleByCode(session.code);
-      if (seq !== refreshSeqRef.current) return;
+      const bundle = await fetchSessionBundleByCode(session.code, {
+        includePriorAvg: false,
+      });
+      if (!mountedRef.current || seq !== refreshSeqRef.current) return;
       if (bundle.session) {
         setSession(bundle.session);
         setAllPlayers(bundle.allPlayers);
         setSessionPlayers(bundle.sessionPlayers);
         lastConfirmedMatchesRef.current = bundle.matches;
+        const queue = scoreQueueRef.current;
         setMatches((prev) =>
           bundle.matches.map((serverMatch) => {
-            if (scoreQueueRef.current.hasPending(serverMatch.id)) {
-              return (
-                prev.find((local) => local.id === serverMatch.id) ?? serverMatch
-              );
+            if (queue?.hasPending(serverMatch.id)) {
+              const local = prev.find((m) => m.id === serverMatch.id);
+              if (local) {
+                return {
+                  ...serverMatch,
+                  score_a: local.score_a,
+                  score_b: local.score_b,
+                };
+              }
             }
             return serverMatch;
           })
@@ -268,15 +316,21 @@ export function SessionRoomClient({
           filter: `session_id=eq.${session.id}`,
         },
         (payload) => {
-          if (!scoreQueueRef.current.hasAnyPending()) {
-            setMatches((prev) =>
-              applyMatchRealtimeEvent(prev, {
-                eventType: payload.eventType,
-                new: payload.new as Partial<Match> | null,
-                old: payload.old as Partial<Match> | null,
-              })
-            );
-          }
+          const rtPayload = {
+            eventType: payload.eventType,
+            new: payload.new as Partial<Match> | null,
+            old: payload.old as Partial<Match> | null,
+          };
+          lastConfirmedMatchesRef.current = applyMatchRealtimeEvent(
+            lastConfirmedMatchesRef.current,
+            rtPayload
+          );
+          setMatches((prev) =>
+            applyMatchRealtimeEvent(prev, rtPayload, {
+              isScorePending: (id) =>
+                scoreQueueRef.current?.hasPending(id) ?? false,
+            })
+          );
         }
       )
       .on(
@@ -305,7 +359,11 @@ export function SessionRoomClient({
       )
       .subscribe((status) => {
         if (status === "SUBSCRIBED") {
-          refreshSession();
+          if (hasSubscribedOnceRef.current) {
+            refreshSession();
+          } else {
+            hasSubscribedOnceRef.current = true;
+          }
         }
       });
 
@@ -366,12 +424,36 @@ export function SessionRoomClient({
     [activeMatch?.id]
   );
 
+  // Structural match snapshot ignores in-progress score_a/score_b so live +1 taps
+  // never re-run combinatorial matchmaking preview, queue stats, or standings.
+  const structuralMatchesKey = useMemo(
+    () =>
+      JSON.stringify(
+        matches.map((m) =>
+          m.status === "playing" ? { ...m, score_a: 0, score_b: 0 } : m
+        )
+      ),
+    [matches]
+  );
+
+  const structuralMatches = useMemo(
+    () => JSON.parse(structuralMatchesKey) as Match[],
+    [structuralMatchesKey]
+  );
+
   const completedMatches = useMemo(
     () =>
-      matches
+      structuralMatches
         .filter((m) => m.status === "completed")
         .sort((a, b) => b.round_number - a.round_number),
-    [matches]
+    [structuralMatches]
+  );
+
+  const nextRoundNumberForSeed = useMemo(
+    () =>
+      structuralMatches.reduce((max, m) => Math.max(max, m.round_number), 0) +
+      1,
+    [structuralMatches]
   );
 
   const activePlayers = useMemo(
@@ -380,21 +462,33 @@ export function SessionRoomClient({
   );
 
   const queueStats = useMemo(
-    () => getPlayerQueueStats(sessionPlayers, matches),
-    [sessionPlayers, matches]
+    () => getPlayerQueueStats(sessionPlayers, structuralMatches),
+    [sessionPlayers, structuralMatches]
   );
 
   const nextUpPreview = useMemo(
     () =>
-      getNextUpPreview(sessionPlayers, matches, {
+      getNextUpPreview(sessionPlayers, structuralMatches, {
+        seedKey: `${session.id}:${nextRoundNumberForSeed}`,
+        targetPoints: session.target_points,
         playerPriorAvg: initialPlayerPriorAvg,
+        playerPriorMatches: initialPlayerPriorMatches,
       }),
-    [sessionPlayers, matches, initialPlayerPriorAvg]
+    [
+      sessionPlayers,
+      structuralMatches,
+      session.id,
+      nextRoundNumberForSeed,
+      session.target_points,
+      initialPlayerPriorAvg,
+      initialPlayerPriorMatches,
+    ]
   );
 
   const { standings, minMatchesForMvp } = useMemo(
-    () => computeSessionStandings(sessionPlayers, playersMap, matches),
-    [sessionPlayers, playersMap, matches]
+    () =>
+      computeSessionStandings(sessionPlayers, playersMap, completedMatches),
+    [sessionPlayers, playersMap, completedMatches]
   );
 
   const displayedStandings = useMemo(() => {
@@ -423,8 +517,8 @@ export function SessionRoomClient({
 
   const lockState = useMemo(() => getSessionLockState(session), [session]);
   const matchHighlights = useMemo(
-    () => computeMatchHighlights(matches),
-    [matches]
+    () => computeMatchHighlights(completedMatches),
+    [completedMatches]
   );
   const isCompleted = session.status === "completed";
   const effectiveTab: TabKey =
@@ -496,19 +590,23 @@ export function SessionRoomClient({
   };
 
   const handleStartNextRound = async () => {
-    if (!requirePin()) return;
+    if (busyLockRef.current || !requirePin()) return;
+
+    const nextRoundNumber =
+      matches.reduce((max, m) => Math.max(max, m.round_number), 0) + 1;
 
     const proposed = generateNextAmericanoMatch(sessionPlayers, matches, {
+      seedKey: `${session.id}:${nextRoundNumber}`,
+      targetPoints: session.target_points,
       playerPriorAvg: initialPlayerPriorAvg,
+      playerPriorMatches: initialPlayerPriorMatches,
     });
     if (!proposed) {
       showToast("Minimal 4 pemain aktif", "error");
       return;
     }
 
-    const nextRoundNumber =
-      matches.reduce((max, m) => Math.max(max, m.round_number), 0) + 1;
-
+    busyLockRef.current = "next-round";
     setBusyAction("next-round");
     try {
       await apiCreateMatch({
@@ -524,12 +622,13 @@ export function SessionRoomClient({
     } catch (err) {
       handleMutationError(err, "Gagal membuat ronde");
     } finally {
+      busyLockRef.current = null;
       setBusyAction(null);
     }
   };
 
   const handleReshuffleActiveMatch = async () => {
-    if (!requirePin() || !activeMatch) return;
+    if (busyLockRef.current || !requirePin() || !activeMatch) return;
 
     const pastMatches = matches.filter((m) => m.id !== activeMatch.id);
     const currentSig = lineupSignature(
@@ -540,13 +639,16 @@ export function SessionRoomClient({
 
     const proposed = generateNextAmericanoMatch(sessionPlayers, pastMatches, {
       excludeSignatures: excluded,
+      targetPoints: session.target_points,
       playerPriorAvg: initialPlayerPriorAvg,
+      playerPriorMatches: initialPlayerPriorMatches,
     });
     if (!proposed) {
       showToast("Tidak cukup pemain aktif", "error");
       return;
     }
 
+    busyLockRef.current = "reshuffle";
     setBusyAction("reshuffle");
     try {
       await apiUpdateMatchLineup({
@@ -561,6 +663,7 @@ export function SessionRoomClient({
     } catch (err) {
       handleMutationError(err, "Gagal acak ulang");
     } finally {
+      busyLockRef.current = null;
       setBusyAction(null);
     }
   };
@@ -579,17 +682,34 @@ export function SessionRoomClient({
     );
 
     try {
-      await scoreQueueRef.current.enqueue({
+      await getScoreQueue().enqueue({
         matchId,
         scoreA: nextA,
         scoreB: nextB,
       });
+      if (!mountedRef.current) return;
       lastConfirmedMatchesRef.current = lastConfirmedMatchesRef.current.map(
         (m) =>
           m.id === matchId ? { ...m, score_a: nextA, score_b: nextB } : m
       );
     } catch (err) {
-      setMatches(lastConfirmedMatchesRef.current);
+      if (!mountedRef.current) return;
+      const confirmedMatch = lastConfirmedMatchesRef.current.find(
+        (m) => m.id === matchId
+      );
+      if (confirmedMatch) {
+        setMatches((prev) =>
+          prev.map((m) =>
+            m.id === matchId
+              ? {
+                  ...m,
+                  score_a: confirmedMatch.score_a,
+                  score_b: confirmedMatch.score_b,
+                }
+              : m
+          )
+        );
+      }
       handleMutationError(err, "Gagal update skor");
       await refreshSession();
     }
@@ -599,40 +719,47 @@ export function SessionRoomClient({
     scoreA?: number,
     scoreB?: number
   ): Promise<boolean> => {
-    if (!requirePin() || !activeMatch) return false;
+    if (busyLockRef.current || !requirePin() || !activeMatch) return false;
 
+    const matchId = activeMatch.id;
+    const roundNumber = activeMatch.round_number;
     const finalA = scoreA ?? activeMatch.score_a;
     const finalB = scoreB ?? activeMatch.score_b;
 
+    busyLockRef.current = "complete-match";
     setBusyAction("complete-match");
     try {
-      await apiUpdateMatchScore({
-        sessionId: session.id,
-        matchId: activeMatch.id,
+      await getScoreQueue().enqueue({
+        matchId,
         scoreA: finalA,
         scoreB: finalB,
         status: "completed",
       });
+      if (!mountedRef.current) return true;
       setFullScreenOpen(false);
       await refreshSession();
-      showToast(`Ronde ${activeMatch.round_number} selesai (${finalA}–${finalB})`);
+      showToast(`Ronde ${roundNumber} selesai (${finalA}–${finalB})`);
       return true;
     } catch (err) {
-      handleMutationError(err, "Gagal menyimpan skor");
+      if (mountedRef.current) {
+        handleMutationError(err, "Gagal menyimpan skor");
+      }
       return false;
     } finally {
+      busyLockRef.current = null;
       setBusyAction(null);
     }
   };
 
   const handleAddPlayer = async (nameToAdd: string) => {
-    if (!requirePin()) return;
+    if (busyLockRef.current || !requirePin()) return;
     const clean = formatPlayerName(nameToAdd);
     if (!clean) return;
 
     const currentRound =
       matches.reduce((max, m) => Math.max(max, m.round_number), 0) + 1;
 
+    busyLockRef.current = "add-player";
     setBusyAction("add-player");
     try {
       await apiAddSessionPlayer({
@@ -646,6 +773,7 @@ export function SessionRoomClient({
     } catch (err) {
       handleMutationError(err, "Gagal menambah pemain");
     } finally {
+      busyLockRef.current = null;
       setBusyAction(null);
     }
   };
@@ -697,9 +825,10 @@ export function SessionRoomClient({
   };
 
   const handleToggleSessionStatus = async () => {
-    if (!requirePin()) return;
+    if (busyLockRef.current || !requirePin()) return;
 
     const nextStatus = session.status === "active" ? "completed" : "active";
+    busyLockRef.current = "session-status";
     setBusyAction("session-status");
     try {
       await apiSetSessionStatus(session.id, nextStatus);
@@ -708,7 +837,7 @@ export function SessionRoomClient({
       await refreshSession();
       if (nextStatus === "completed") {
         setActiveTab("standings");
-        fireMvpConfetti();
+        void fireMvpConfetti();
         playVictoryChime();
       }
       showToast(
@@ -717,6 +846,7 @@ export function SessionRoomClient({
     } catch (err) {
       handleMutationError(err, "Gagal ubah status sesi");
     } finally {
+      busyLockRef.current = null;
       setBusyAction(null);
     }
   };
@@ -726,7 +856,14 @@ export function SessionRoomClient({
     e: React.PointerEvent<HTMLDivElement>
   ) => {
     if ((e.target as HTMLElement).closest("button")) return;
-    inlinePointerRef.current = { team, x: e.clientX, y: e.clientY };
+    if (inlinePointerRef.current !== null) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    inlinePointerRef.current = {
+      team,
+      x: e.clientX,
+      y: e.clientY,
+      pointerId: e.pointerId,
+    };
   };
 
   const onInlinePointerUp = (
@@ -734,8 +871,9 @@ export function SessionRoomClient({
     e: React.PointerEvent<HTMLDivElement>
   ) => {
     const start = inlinePointerRef.current;
+    if (!start || start.team !== team || start.pointerId !== e.pointerId) return;
     inlinePointerRef.current = null;
-    if (!start || start.team !== team || !activeMatch) return;
+    if (!activeMatch) return;
 
     const dx = Math.abs(e.clientX - start.x);
     const dy = e.clientY - start.y;
@@ -1074,6 +1212,14 @@ export function SessionRoomClient({
                             key={team}
                             onPointerDown={(e) => onInlinePointerDown(team, e)}
                             onPointerUp={(e) => onInlinePointerUp(team, e)}
+                            onPointerCancel={(e) => {
+                              if (
+                                inlinePointerRef.current?.pointerId ===
+                                e.pointerId
+                              ) {
+                                inlinePointerRef.current = null;
+                              }
+                            }}
                             className={`relative flex cursor-pointer flex-col items-center justify-between bg-gradient-to-b to-transparent px-3 pb-4 pt-5 text-center transition landscape-compact:pb-2.5 landscape-compact:pt-3 ${
                               isA
                                 ? "from-[#38BDF8]/[0.12] active:bg-[#38BDF8]/20"
@@ -1733,8 +1879,9 @@ export function SessionRoomClient({
                     <button
                       key={p.id}
                       type="button"
+                      disabled={busyAction === "add-player"}
                       onClick={() => handleAddPlayer(p.name)}
-                      className="rounded-full border border-white/10 bg-[#070B14] px-3 py-1 text-xs font-semibold text-[#CBD5E1] transition hover:border-[#D4FF00] hover:text-[#D4FF00]"
+                      className="rounded-full border border-white/10 bg-[#070B14] px-3 py-1 text-xs font-semibold text-[#CBD5E1] transition hover:border-[#D4FF00] hover:text-[#D4FF00] disabled:opacity-40"
                     >
                       + {p.name}
                     </button>
@@ -1967,7 +2114,7 @@ export function SessionRoomClient({
       {/* Quick Score Modal (Active Match) */}
       {activeMatch && (
         <QuickScoreModal
-          key={`quick-${activeMatch.id}-${quickScoreOpen ? "open" : "closed"}`}
+          key={`quick-${activeMatch.id}`}
           open={quickScoreOpen}
           onClose={() => setQuickScoreOpen(false)}
           targetPoints={session.target_points}
@@ -2024,7 +2171,7 @@ export function SessionRoomClient({
       {/* Swap Players Modal */}
       {activeMatch && (
         <SwapPlayersModal
-          key={`swap-${activeMatch.id}-${swapModalOpen ? "open" : "closed"}`}
+          key={`swap-${activeMatch.id}`}
           open={swapModalOpen}
           onClose={() => setSwapModalOpen(false)}
           activePlayers={activePlayers}
@@ -2070,12 +2217,14 @@ export function SessionRoomClient({
         }}
         onToggleSessionStatusAction={() => {
           setSettingsModalOpen(false);
-          if (!requirePin()) return;
-          if (session.status === "active") {
-            setEndSessionModalOpen(true);
-          } else {
-            handleToggleSessionStatus();
-          }
+          window.requestAnimationFrame(() => {
+            if (!requirePin()) return;
+            if (session.status === "active") {
+              setEndSessionModalOpen(true);
+            } else {
+              handleToggleSessionStatus();
+            }
+          });
         }}
         onOpenAdminReopen={() => setAdminReopenModalOpen(true)}
         onOpenAdminResetPin={() => setAdminResetPinOpen(true)}

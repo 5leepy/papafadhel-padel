@@ -265,12 +265,20 @@ export function computePlayerProfileStats({
       return a.name.localeCompare(b.name);
     })[0] ?? null;
 
-  // Chronological current streak
+  // Chronological current streak (never interleave rounds across same-day sessions)
   const sortedMatches = [...playerMatches].sort((a, b) => {
-    const sA = sessionsMap.get(a.session_id)?.played_at ?? a.created_at;
-    const sB = sessionsMap.get(b.session_id)?.played_at ?? b.created_at;
-    const dateCmp = sA.localeCompare(sB);
+    const sessionA = sessionsMap.get(a.session_id);
+    const sessionB = sessionsMap.get(b.session_id);
+    const dateA = sessionA?.played_at ?? a.created_at;
+    const dateB = sessionB?.played_at ?? b.created_at;
+    const dateCmp = dateA.localeCompare(dateB);
     if (dateCmp !== 0) return dateCmp;
+    const sessionCreatedA = sessionA?.created_at ?? a.created_at;
+    const sessionCreatedB = sessionB?.created_at ?? b.created_at;
+    const sessionCreatedCmp = sessionCreatedA.localeCompare(sessionCreatedB);
+    if (sessionCreatedCmp !== 0) return sessionCreatedCmp;
+    const sessionIdCmp = a.session_id.localeCompare(b.session_id);
+    if (sessionIdCmp !== 0) return sessionIdCmp;
     if (a.round_number !== b.round_number) {
       return a.round_number - b.round_number;
     }
@@ -317,7 +325,15 @@ export function computePlayerProfileStats({
       avgPoints: Number((agg.totalPoints / agg.matchesPlayed).toFixed(2)),
     });
   }
-  sessionTrend.sort((a, b) => a.playedAt.localeCompare(b.playedAt));
+  sessionTrend.sort((a, b) => {
+    const dateCmp = a.playedAt.localeCompare(b.playedAt);
+    if (dateCmp !== 0) return dateCmp;
+    const createdA = sessionsMap.get(a.sessionId)?.created_at ?? "";
+    const createdB = sessionsMap.get(b.sessionId)?.created_at ?? "";
+    const createdCmp = createdA.localeCompare(createdB);
+    if (createdCmp !== 0) return createdCmp;
+    return a.sessionId.localeCompare(b.sessionId);
+  });
 
   return {
     playerId: player.id,

@@ -229,4 +229,30 @@ describe("POST /api/admin/mutate", () => {
     });
     expect(revokeAdminCookieMock).toHaveBeenCalledTimes(1);
   });
+
+  it("rejects non-4-digit newPin on admin_reset_session_pin with HTTP 400", async () => {
+    const res = await POST(
+      makeRequest({
+        action: "admin_reset_session_pin",
+        sessionId: "sess-1",
+        newPin: "12ab",
+      })
+    );
+
+    expect(res.status).toBe(400);
+    expect(rpcAdminResetSessionPinMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects blank newName on rename_or_merge_player with HTTP 400", async () => {
+    const res = await POST(
+      makeRequest({
+        action: "rename_or_merge_player",
+        playerId: "p1",
+        newName: "   ",
+      })
+    );
+
+    expect(res.status).toBe(400);
+    expect(rpcRenameOrMergePlayerMock).not.toHaveBeenCalled();
+  });
 });

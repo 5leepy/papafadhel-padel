@@ -20,7 +20,12 @@ import {
 } from "lucide-react";
 import { getSessionLockState } from "@/lib/session-lock";
 import { generateCreativeSessionTitle } from "@/lib/session-titles";
-import { formatDateWib, formatPlayerName, getInitials } from "@/lib/format";
+import {
+  formatDateWib,
+  formatPlayerName,
+  getInitials,
+  mergePlayerNames,
+} from "@/lib/format";
 import { fetchPlayerHistory } from "@/lib/supabase";
 import { apiCreateSession } from "@/lib/api-client";
 import {
@@ -74,6 +79,7 @@ export function HomeClient({
     playerId: string;
     matches: Match[];
     sessions: Session[];
+    error?: string | null;
   } | null>(null);
   const [showAllArchives, setShowAllArchives] = useState(false);
 
@@ -82,6 +88,7 @@ export function HomeClient({
   const [pin, setPin] = useState("");
   const [targetPoints, setTargetPoints] = useState(21);
   const [selectedNames, setSelectedNames] = useState<string[]>([]);
+  const [playerDraft, setPlayerDraft] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -99,10 +106,20 @@ export function HomeClient({
             playerId: selectedPlayerId,
             matches: res.matches,
             sessions: res.sessions,
+            error: null,
           });
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active) {
+          setPlayerHistory({
+            playerId: selectedPlayerId,
+            matches: [],
+            sessions: [],
+            error: "Gagal memuat riwayat pertandingan. Cek koneksi lalu coba lagi.",
+          });
+        }
+      });
     return () => {
       active = false;
     };
@@ -110,6 +127,7 @@ export function HomeClient({
 
   const openCreateSheet = () => {
     setErrorMsg(null);
+    setPlayerDraft("");
     setTitle(generateCreativeSessionTitle());
     setPin(generateSecurePin());
     setCreateOpen(true);
@@ -141,7 +159,14 @@ export function HomeClient({
     e.preventDefault();
     setErrorMsg(null);
 
-    const finalNames = selectedNames.map(formatPlayerName).filter(Boolean);
+    const mergedNames = playerDraft.trim()
+      ? mergePlayerNames(selectedNames, playerDraft)
+      : selectedNames;
+    const finalNames = mergedNames.map(formatPlayerName).filter(Boolean);
+    if (mergedNames !== selectedNames) {
+      setSelectedNames(finalNames);
+      setPlayerDraft("");
+    }
 
     if (finalNames.length < 4) {
       setErrorMsg("Minimal 4 pemain untuk mulai.");
@@ -674,6 +699,7 @@ export function HomeClient({
                     onChange={(next) =>
                       setSelectedNames(next.map(formatPlayerName).filter(Boolean))
                     }
+                    onDraftChange={setPlayerDraft}
                     suggestions={initialPlayers.map((p) => p.name)}
                     placeholder="Fadhel, Budi, Andi, Raka..."
                   />
@@ -698,6 +724,15 @@ export function HomeClient({
             playerHistory?.playerId === selectedPlayerId
               ? playerHistory.sessions
               : initialSessions
+          }
+          loading={
+            selectedPlayerId !== null &&
+            playerHistory?.playerId !== selectedPlayerId
+          }
+          error={
+            playerHistory?.playerId === selectedPlayerId
+              ? (playerHistory.error ?? null)
+              : null
           }
           scopeLabel="Statistik All-Time"
           onSelectPlayer={setSelectedPlayerId}

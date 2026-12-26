@@ -59,12 +59,21 @@ export async function POST(request: Request) {
   }
 
   try {
-    const body = (await request.json()) as AdminMutationBody;
+    const raw = (await request.json()) as unknown;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      return NextResponse.json(
+        { error: "Payload tidak valid." },
+        { status: 400 }
+      );
+    }
+    const body = raw as AdminMutationBody;
     const cookiePin = await getAdminPinFromCookie();
     const suppliedPin =
       body.action === "update_admin_pin"
-        ? body.currentPin?.trim() || cookiePin
-        : body.adminPin?.trim() || cookiePin;
+        ? (typeof body.currentPin === "string" ? body.currentPin.trim() : "") ||
+          cookiePin
+        : (typeof body.adminPin === "string" ? body.adminPin.trim() : "") ||
+          cookiePin;
 
     if (!suppliedPin) {
       return NextResponse.json(
@@ -102,7 +111,14 @@ export async function POST(request: Request) {
         await rpcAdminCloseSession(body.sessionId, suppliedPin);
         break;
       case "admin_reset_session_pin": {
-        const cleanPin = body.newPin.trim();
+        const cleanPin =
+          typeof body.newPin === "string" ? body.newPin.trim() : "";
+        if (!/^\d{4}$/.test(cleanPin)) {
+          return NextResponse.json(
+            { error: "PIN sesi baru harus 4 digit angka." },
+            { status: 400 }
+          );
+        }
         await rpcAdminResetSessionPin(body.sessionId, suppliedPin, cleanPin);
         if (await getSessionPinFromCookie(body.sessionId)) {
           await grantSessionCookie(body.sessionId, cleanPin);
@@ -110,7 +126,14 @@ export async function POST(request: Request) {
         break;
       }
       case "update_admin_pin": {
-        const cleanPin = body.newPin.trim();
+        const cleanPin =
+          typeof body.newPin === "string" ? body.newPin.trim() : "";
+        if (cleanPin.length < 4 || cleanPin.length > 12) {
+          return NextResponse.json(
+            { error: "Master PIN baru harus 4–12 karakter." },
+            { status: 400 }
+          );
+        }
         await rpcUpdateAdminPin(suppliedPin, cleanPin);
         if (cookiePin) {
           await grantAdminCookie(cleanPin);
@@ -118,9 +141,17 @@ export async function POST(request: Request) {
         break;
       }
       case "rename_or_merge_player": {
+        const cleanName =
+          typeof body.newName === "string" ? body.newName.trim() : "";
+        if (!cleanName) {
+          return NextResponse.json(
+            { error: "Nama pemain tidak boleh kosong." },
+            { status: 400 }
+          );
+        }
         const result = await rpcRenameOrMergePlayer({
           playerId: body.playerId,
-          newName: body.newName,
+          newName: cleanName,
           adminPin: suppliedPin,
         });
         pinRateLimiter.reset(limitKey);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createRateLimiter } from "./rate-limit";
+import { createRateLimiter, getClientIp } from "./rate-limit";
 
 describe("createRateLimiter", () => {
   it("allows attempts under the limit and blocks after maxFailures", () => {
@@ -37,5 +37,50 @@ describe("createRateLimiter", () => {
     limiter.reset("ip1:admin");
     limiter.recordFailure("ip1:admin");
     expect(limiter.check("ip1:admin").allowed).toBe(true);
+  });
+
+  it("prunes expired entries to keep internal store bounded", () => {
+    let now = 1_000_000;
+    const limiter = createRateLimiter({
+      maxFailures: 5,
+      windowMs: 60_000,
+      lockoutMs: 60_000,
+      now: () => now,
+    });
+
+    for (let i = 0; i < 600; i++) {
+      limiter.recordFailure(`ip-${i}:sess`);
+    }
+    now += 61_000;
+    limiter.recordFailure("fresh:sess");
+
+    expect(limiter.size()).toBeLessThan(10);
+  });
+});
+
+describe("getClientIp", () => {
+  it("prefers x-vercel-forwarded-for and x-real-ip over spoofable leftmost x-forwarded-for", () => {
+    const reqVercel = new Request("http://localhost/api/admin/auth", {
+      headers: {
+        "x-forwarded-for": "1.2.3.4, 203.0.113.9",
+        "x-vercel-forwarded-for": "198.51.100.7",
+      },
+    });
+    expect(getClientIp(reqVercel)).toBe("198.51.100.7");
+
+    const reqReal = new Request("http://localhost/api/admin/auth", {
+      headers: {
+        "x-forwarded-for": "1.2.3.4, 203.0.113.9",
+        "x-real-ip": "203.0.113.9",
+      },
+    });
+    expect(getClientIp(reqReal)).toBe("203.0.113.9");
+
+    const reqForwardedOnly = new Request("http://localhost/api/admin/auth", {
+      headers: {
+        "x-forwarded-for": "1.2.3.4, 203.0.113.9",
+      },
+    });
+    expect(getClientIp(reqForwardedOnly)).toBe("203.0.113.9");
   });
 });

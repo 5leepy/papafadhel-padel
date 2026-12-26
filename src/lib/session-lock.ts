@@ -28,8 +28,8 @@ export function getSessionLockState(
   if (Number.isNaN(anchorMs)) {
     return {
       isCompleted: true,
-      isLocked: false,
-      inGracePeriod: true,
+      isLocked: true,
+      inGracePeriod: false,
       lockDeadline: null,
     };
   }

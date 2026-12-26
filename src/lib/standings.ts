@@ -98,15 +98,23 @@ export function computeSessionStandings(
     s.isMvpEligible = s.matchesPlayed >= minMatchesForMvp;
   }
 
+  const EPS = 1e-9;
   const standings = Array.from(stats.values()).sort((a, b) => {
     // Players with 0 matches always go to the bottom
     if (a.matchesPlayed === 0 && b.matchesPlayed > 0) return 1;
     if (b.matchesPlayed === 0 && a.matchesPlayed > 0) return -1;
 
-    if (b.avgPoints !== a.avgPoints) return b.avgPoints - a.avgPoints;
-    if (b.winRate !== a.winRate) return b.winRate - a.winRate;
+    const rawAvgA = a.matchesPlayed > 0 ? a.pointsFor / a.matchesPlayed : 0;
+    const rawAvgB = b.matchesPlayed > 0 ? b.pointsFor / b.matchesPlayed : 0;
+    if (Math.abs(rawAvgB - rawAvgA) > EPS) return rawAvgB - rawAvgA;
+
+    const rawWrA = a.matchesPlayed > 0 ? a.wins / a.matchesPlayed : 0;
+    const rawWrB = b.matchesPlayed > 0 ? b.wins / b.matchesPlayed : 0;
+    if (Math.abs(rawWrB - rawWrA) > EPS) return rawWrB - rawWrA;
+
     if (b.pointDiff !== a.pointDiff) return b.pointDiff - a.pointDiff;
     if (b.pointsFor !== a.pointsFor) return b.pointsFor - a.pointsFor;
+    if (a.losses !== b.losses) return a.losses - b.losses;
     return a.name.localeCompare(b.name);
   });
 
@@ -210,9 +218,16 @@ export function computeAllTimeStandings(
       mvpCount: e.mvpCount,
     }))
     .sort((a, b) => {
-      if (b.avgPoints !== a.avgPoints) return b.avgPoints - a.avgPoints;
+      const EPS = 1e-9;
+      const rawAvgA = a.totalPoints / a.matchesPlayed;
+      const rawAvgB = b.totalPoints / b.matchesPlayed;
+      if (Math.abs(rawAvgB - rawAvgA) > EPS) return rawAvgB - rawAvgA;
       if (b.mvpCount !== a.mvpCount) return b.mvpCount - a.mvpCount;
-      if (b.winRate !== a.winRate) return b.winRate - a.winRate;
-      return b.totalPoints - a.totalPoints;
+      const rawWrA = a.wins / a.matchesPlayed;
+      const rawWrB = b.wins / b.matchesPlayed;
+      if (Math.abs(rawWrB - rawWrA) > EPS) return rawWrB - rawWrA;
+      if (b.totalPoints !== a.totalPoints) return b.totalPoints - a.totalPoints;
+      if (a.losses !== b.losses) return a.losses - b.losses;
+      return a.name.localeCompare(b.name);
     });
 }
